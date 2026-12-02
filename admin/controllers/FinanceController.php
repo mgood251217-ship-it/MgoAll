@@ -5,70 +5,52 @@ require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
 
 class FinanceController {
-    private $koneksi;
     private $financeModel;
     private $authMiddleware;
 
     public function __construct($koneksi) {
-        $this->koneksi = $koneksi;
         $this->financeModel = new Finance($koneksi);
         $this->authMiddleware = new AuthMiddleware($koneksi);
     }
 
-    public function createTf(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function createTf() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
         require_once __DIR__ . '/../functions/imageHelpers.php';
-        global $store_id;
-        global $storeName;
+        global $store_id, $storeName;
 
         $order_id = $_POST['order_id'] ?? 0;
         $date = date('Y-m-d H:i:s');
- 
-        $storeNames = preg_replace('/[^a-zA-Z0-9_-]/', '_', $storeName ?? 'Toko');
-        $uploadDir = folder($_ENV['BASE_PATH_UPLOAD'] . "/image/buktitf/", $storeName, $date);
+        $uploadDir = folder($_ENV['BASE_PATH_UPLOAD'] . '/image/buktitf/', $storeName, $date);
+        if (empty($_FILES['picture']['name']) || $_FILES['picture']['error'] !== 0) return;
 
-        if ( !empty($_FILES['picture']['name']) && $_FILES['picture']['error'] === 0){
-            $result = compress( $_FILES['picture'], $uploadDir );
-            if ($result) {
-                $pictureName = $result['file'];
-
-                $data = (object)[
-                    'order_id' => $order_id,
-                    'store_id' => $store_id,
-                    'pictureName' => $pictureName,
-                    'date' => $date
-                ];
-
-                if ($this->financeModel->create_tf($data)) {
-                    updateStoreCache($store_id, 'payments');
-                    send_json_response(true, 'Pembayaran berhasil');
-                    exit;
-                }else{
-                    send_json_response(false, 'Gagal menyimpan ke database');
-                    exit;
-                }
-
-            }else{
-                send_json_response(false, 'Gagal menyimpan ke database');
-                exit;
-            }
-            
+        $result = compress($_FILES['picture'], $uploadDir);
+        if (!$result) {
+            send_json_response(false, 'Gagal menyimpan ke database');
+            exit;
         }
 
-
+        $data = (object)[
+            'order_id' => $order_id,
+            'store_id' => $store_id,
+            'pictureName' => $result['file'],
+            'date' => $date
+        ];
+        if (!$this->financeModel->create_tf($data)) {
+            send_json_response(false, 'Gagal menyimpan ke database');
+            exit;
+        }
+        updateStoreCache($store_id, 'payments');
+        send_json_response(true, 'Pembayaran berhasil');
+        exit;
     }
 
-    public function deleteTf(){
-        global $storeName;
-        global $store_id;
+    public function deleteTf() {
+        global $store_id, $storeName;
 
         $transfer_id = (int)$_POST['transfer_id'];
         $transfer = $this->financeModel->getTfById($transfer_id);
 
         $storeFolder = preg_replace('/[^a-zA-Z0-9_-]/', '_', $storeName ?? 'Toko');
-        $urlDynamic = folder($_ENV['BASE_URL_UPLOAD'] . '/image/buktitf/', $storeName, $transfer['date']) . $transfer['img'];
-        $urlFallback = $_ENV['BASE_URL_UPLOAD'] . '/image/buktitf/' . $storeFolder . '/' . $transfer['img'];
-
         $pathDynamic = folder($_ENV['BASE_PATH_UPLOAD'] . '/image/buktitf/', $storeName, $transfer['date']) . $transfer['img'];
         $pathFallback = rtrim($_ENV['BASE_PATH_UPLOAD'], '/') . '/image/buktitf/' . $storeFolder . '/' . $transfer['img'];
 
@@ -83,10 +65,9 @@ class FinanceController {
         send_json_response(true, 'Berhasil menghapus transfer', $pathDynamic . '&&&' . $pathFallback);
     }
 
-    public function finance(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
-        global $store_id;
-        global $storeName;
+    public function finance() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
+        global $store_id, $storeName;
         $start_date = $_GET['start_date'] ?? date('Y-m-d');
         $end_date = $_GET['end_date'] ?? date('Y-m-d');
         $data = $this->financeModel->getFinanceByIntervalDate($store_id, $start_date, $end_date);
@@ -103,10 +84,9 @@ class FinanceController {
             $url = folder($_ENV['BASE_URL_UPLOAD'] . '/image/bukti/', $storeName, $data['date']);
             if ($data['img']) {
                 $dataPengeluaran[$key]['img_link'] = $url . $data['img'];
-            }else{
+            } else {
                 $dataPengeluaran[$key]['img_link'] = '';
             }
-            
         }
 
         $dataPemasukan = $this->financeModel->getIncomeByIntervalDate($store_id, $start_date, $end_date);
@@ -115,58 +95,30 @@ class FinanceController {
             'expenditure' => $dataPengeluaran,
             'income' => $dataPemasukan
         ];
-    } 
+    }
 
     public function refreshFinance($store_id, $date) {
         try {
             $start = $date . ' 00:00:00';
-            $end   = $date . ' 23:59:59';
-
-            $omset_offline = 0;
-            $omset_online  = 0;
-            $cash          = 0;
-            $transfer      = 0;
-            $pengeluaran   = 0;
-            $income_id = 0 ;
-            $nominalOld = 0 ;
-            $count = 0;
-
-            $payments    = [];
+            $end = $date . ' 23:59:59';
+            // Pembayaran lama bisa memuat order lintas toko; toko dipilah lewat ordersLookup.
+            $payments = $this->financeModel->getPaymentsForFinance($start, $end);
             $allOrderIds = [];
-
-            $stmt = $this->koneksi->prepare("SELECT * FROM payment WHERE date BETWEEN ? AND ?");
-            $stmt->bind_param("ss", $start, $end);
-            $stmt->execute();
-            $result = $stmt->get_result();
-
-            while ($row = $result->fetch_assoc()) {
-                $payments[] = $row;
-                $ids = explode(',', $row['order_id']);
-                foreach ($ids as $id) {
+            foreach ($payments as $payment) {
+                foreach (explode(',', $payment['order_id']) as $id) {
                     $id = trim($id);
-                    if ($id !== '') {
-                        $allOrderIds[$id] = (int)$id;
-                    }
+                    if ($id !== '') $allOrderIds[$id] = (int)$id;
                 }
             }
-            $stmt->close();
 
             $ordersLookup = [];
-            if (!empty($allOrderIds)) {
-                $inClause = implode(',', $allOrderIds);
-                $stmt = $this->koneksi->prepare("SELECT order_id, system FROM orders WHERE order_id IN ($inClause) AND store_id = ?");
-                $stmt->bind_param("i", $store_id);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                
-                while ($o = $res->fetch_assoc()) {
-                    $ordersLookup[$o['order_id']] = $o['system'];
-                }
-                $stmt->close();
+            foreach ($this->financeModel->getOrderSystemsByIds($store_id, $allOrderIds) as $order) {
+                $ordersLookup[$order['order_id']] = $order['system'];
             }
 
+            $omset_offline = $omset_online = $cash = $transfer = 0;
             foreach ($payments as $payment) {
-                $ids      = explode(',', $payment['order_id']);
+                $ids = explode(',', $payment['order_id']);
                 $countIds = count($ids);
                 $perOrder = $payment['nominal'] / max($countIds, 1);
 
@@ -178,7 +130,6 @@ class FinanceController {
                         } else {
                             $omset_online += $perOrder;
                         }
-
                         if ($payment['payment_method'] === 'CASH') {
                             $cash += $perOrder;
                         } else {
@@ -188,109 +139,56 @@ class FinanceController {
                 }
             }
 
-            $prevDate  = date('Y-m-d', strtotime($date . ' -1 day'));
-            $saldoPrev = 0;
+            $prevDate = date('Y-m-d', strtotime($date . ' -1 day'));
+            $saldoPrev = $this->financeModel->getFinanceBalanceByDate($store_id, $prevDate);
+            $infoSaldo = 'INPUT SALDO OTOMATIS ' . $date;
+            $this->financeModel->saveAutomaticIncome($store_id, $infoSaldo, $saldoPrev, $date);
 
-            $stmt = $this->koneksi->prepare("SELECT saldo FROM finance WHERE store_id = ? AND date = ? LIMIT 1");
-            $stmt->bind_param("is", $store_id, $prevDate);
-            $stmt->execute();
-            $stmt->bind_result($saldoPrev);
-            $stmt->fetch();
-            $stmt->close();
-
-            $saldoPrev = $saldoPrev ?? 0;
-            $infoSaldo = "INPUT SALDO OTOMATIS " . $date;
-
-            $stmt = $this->koneksi->prepare("SELECT income_id, nominal FROM income WHERE store_id = ? AND information = ? AND DATE(date) = ? LIMIT 1");
-            $stmt->bind_param("iss", $store_id, $infoSaldo, $date);
-            $stmt->execute();
-            $stmt->bind_result($income_id, $nominalOld);
-            $exists = $stmt->fetch();
-            $stmt->close();
-
-            if ($exists) {
-                $stmt = $this->koneksi->prepare("UPDATE income SET nominal = ? WHERE income_id = ?");
-                $stmt->bind_param("di", $saldoPrev, $income_id);
-                $stmt->execute();
-                $stmt->close();
-            } else {
-                $stmt = $this->koneksi->prepare("INSERT INTO income (store_id, information, nominal, date) VALUES (?, ?, ?, ?)");
-                $stmt->bind_param("isds", $store_id, $infoSaldo, $saldoPrev, $date);
-                $stmt->execute();
-                $stmt->close();
-            }
-
-            $pemasukan_lain = 0;
-            
-            $stmt = $this->koneksi->prepare("SELECT IFNULL(SUM(nominal),0) FROM income WHERE store_id = ? AND DATE(date) = ? AND information NOT LIKE 'INPUT SALDO OTOMATIS%'");
-            $stmt->bind_param("is", $store_id, $date);
-            $stmt->execute();
-            $stmt->bind_result($pemasukan_lain);
-            $stmt->fetch();
-            $stmt->close();
-
-            $stmt = $this->koneksi->prepare("SELECT IFNULL(SUM(nominal),0) FROM expenditures WHERE store_id = ? AND DATE(date) = ?");
-            $stmt->bind_param("is", $store_id, $date);
-            $stmt->execute();
-            $stmt->bind_result($pengeluaran);
-            $stmt->fetch();
-            $stmt->close();
-
+            $pemasukan_lain = $this->financeModel->getOtherIncomeTotal($store_id, $date);
+            $pengeluaran = $this->financeModel->getExpenditureTotal($store_id, $date);
             $saldo = $saldoPrev + $cash + $pemasukan_lain - $pengeluaran;
-
-            $stmt = $this->koneksi->prepare("SELECT COUNT(*) FROM finance WHERE store_id = ? AND date = ?");
-            $stmt->bind_param("is", $store_id, $date);
-            $stmt->execute();
-            $stmt->bind_result($count);
-            $stmt->fetch();
-            $stmt->close();
-
-            if ($count > 0) {
-                $stmt = $this->koneksi->prepare("UPDATE finance SET omset_offline = ?, omset_online = ?, saldo = ?, transfer = ?, expenditure = ? WHERE store_id = ? AND date = ?");
-                $stmt->bind_param("dddddis", $omset_offline, $omset_online, $saldo, $transfer, $pengeluaran, $store_id, $date);
-            } else {
-                $stmt = $this->koneksi->prepare("INSERT INTO finance (store_id, omset_offline, omset_online, saldo, transfer, expenditure, date) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $stmt->bind_param("iddddds", $store_id, $omset_offline, $omset_online, $saldo, $transfer, $pengeluaran, $date);
-            }
-            $stmt->execute();
-            $stmt->close();
-
+            $this->financeModel->saveDailyFinance((object)[
+                'store_id' => $store_id,
+                'omset_offline' => $omset_offline,
+                'omset_online' => $omset_online,
+                'saldo' => $saldo,
+                'transfer' => $transfer,
+                'expenditure' => $pengeluaran,
+                'date' => $date
+            ]);
             return json_encode(['success' => true]);
-
         } catch (Exception $e) {
             return json_encode([
-                'success' => false, 
+                'success' => false,
                 'message' => 'Terjadi kesalahan sistem: ' . $e->getMessage()
             ]);
         }
-
-
     }
 
-    public function syncFinanceInterval(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    private function getDatesFromRange($start, $end) {
+        $dates = [];
+        $current = strtotime($start);
+        $end = strtotime($end);
+        while ($current <= $end) {
+            $dates[] = date('Y-m-d', $current);
+            $current = strtotime('+1 day', $current);
+        }
+        return $dates;
+    }
+
+    public function syncFinanceInterval() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
         global $store_id;
         $start_date = $_POST['start_date'];
         $end_date = $_POST['end_date'];
 
-        function getDatesFromRange($start, $end) {
-            $dates = [];
-            $current = strtotime($start);
-            $end = strtotime($end);
-            while ($current <= $end) {
-                $dates[] = date('Y-m-d', $current);
-                $current = strtotime('+1 day', $current);
-            }
-            return $dates;
-        }
-
-        $dates = getDatesFromRange($start_date, $end_date);
+        $dates = $this->getDatesFromRange($start_date, $end_date);
         foreach ($dates as $date) {
-            $this->refreshFinance($store_id, $date); 
+            $this->refreshFinance($store_id, $date);
         }
         updateStoreCache($store_id, 'finance');
         updateStoreCache($store_id, 'payments');
-        send_json_response(true, "Sinkron Berhasil");
+        send_json_response(true, 'Sinkron Berhasil');
     }
 
     private function requestNominal() {
@@ -302,22 +200,16 @@ class FinanceController {
         return $nominal;
     }
 
-    public function createExpenditure(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
-        global $store_id;
-        global $storeName;
+    public function createExpenditure() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
+        global $store_id, $storeName;
 
-        $info    = strtoupper(trim($_POST['information']));
+        $info = strtoupper(trim($_POST['information']));
         $nominal = $this->requestNominal();
         $expenditure_category_id = $_POST['expenditure_category_id'] ?? 0;
         $date = trim($_POST['date']);
 
-        $storeFolder = preg_replace('/[^a-zA-Z0-9_-]/', '_', $storeName ?? 'Toko');
-        $yearFolder = date('Y', strtotime($date));
-        $monthFolder = date('m', strtotime($date));
-        $dateFolder = date('d', strtotime($date));
-        $fullDateFolder = $yearFolder . '/' . $monthFolder . '/' . $dateFolder;
-        $uploadDir = $_ENV['BASE_PATH_UPLOAD'] . "/image/bukti/$storeFolder/$fullDateFolder/";
+        $uploadDir = folder($_ENV['BASE_PATH_UPLOAD'] . '/image/bukti/', $storeName, $date);
 
         $pictureName = '';
 
@@ -352,19 +244,18 @@ class FinanceController {
             'date' => $date,
             'expenditure_category_id' => $expenditure_category_id
         ];
-        $this->financeModel->createExpenditure($data); 
+        $this->financeModel->createExpenditure($data);
 
         $this->refreshFinance($store_id, $date);
         updateStoreCache($store_id, 'finance');
         updateStoreCache($store_id, 'payments');
-        send_json_response(true, "Berhasil Menambahkan Pengeluaran");
-
+        send_json_response(true, 'Berhasil Menambahkan Pengeluaran');
     }
 
-    public function createIncome(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function createIncome() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
         global $store_id;
-        $info    = strtoupper(trim($_POST['information']));
+        $info = strtoupper(trim($_POST['information']));
         $nominal = $this->requestNominal();
         $date = trim($_POST['date']);
 
@@ -380,16 +271,12 @@ class FinanceController {
         $this->refreshFinance($store_id, $date);
         updateStoreCache($store_id, 'finance');
         updateStoreCache($store_id, 'payments');
-        send_json_response(true, "Berhasil Menambahkan Pemasukan");
-
+        send_json_response(true, 'Berhasil Menambahkan Pemasukan');
     }
 
-    public function expenditureCategories(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return [];}
-        global $store_id;
-        $data = $this->koneksi->query("SELECT * FROM expenditure_categories")->fetch_all(MYSQLI_ASSOC);
-        send_json_response(true, "Sukses Mengambil data", $data);
+    public function expenditureCategories() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
+        $data = $this->financeModel->getExpenditureCategories();
+        send_json_response(true, 'Sukses Mengambil data', $data);
     }
-
 }
-?>
