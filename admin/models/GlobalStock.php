@@ -31,15 +31,15 @@ class GlobalStock {
         return $success;
     }
 
-    public function createGlobalStock($data){
-         $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (name, size, price, global_stock_category_id, store_id) VALUES (?, ?, ?, ?, ?)");
+    public function createGlobalStock($data) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (name, size, price, global_stock_category_id, store_id) VALUES (?, ?, ?, ?, ?)");
         $stmt->bind_param("sssss", $data->name, $data->size, $data->price, $data->global_stock_category_id, $data->store_id);
         $success = $stmt->execute();
         $stmt->close();
         return $success;
     }
 
-    public function updateGlobalStock($data){
+    public function updateGlobalStock($data) {
         $stmt = $this->koneksi->prepare("UPDATE global_stocks SET name = ?, size = ?, price = ?, global_stock_category_id = ? WHERE id = ?");
         $stmt->bind_param("ssdii", $data->name, $data->size, $data->price, $data->category_id, $data->id);
         $success = $stmt->execute();
@@ -48,18 +48,375 @@ class GlobalStock {
     }
 
     public function getGlobalStocksByStoreId($id, $store_id) {
-        $stmt = $this->koneksi->prepare("SELECT gs.name, gs.size, gs.price, gsc.name as cat_name 
-            FROM global_stocks gs 
-            JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id 
+        $stmt = $this->koneksi->prepare("SELECT gs.name, gs.size, gs.price, gsc.name as cat_name
+            FROM global_stocks gs
+            JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.id = ? AND gs.store_id = ?");
-        $stmt->bind_param("ss", $id, $store_id);
+        $stmt->bind_param("is", $id, $store_id);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_assoc();
         $stmt->close();
         return $result;
     }
 
-    
-    
+    public function getAvailableStores($store_id) {
+        $stmt = $this->koneksi->prepare("SELECT store_id, name FROM stores WHERE store_id != ? ORDER BY name ASC");
+        $stmt->bind_param("i", $store_id);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getOtherStoresStocks($store_id) {
+        $stmt = $this->koneksi->prepare("
+            SELECT gs.id, gs.store_id, gs.name, gs.size, gsc.name as category_name, gs.price
+            FROM global_stocks gs
+            JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
+            WHERE gs.store_id != ?
+            ORDER BY gsc.name ASC, gs.name ASC
+        ");
+        $stmt->bind_param("i", $store_id);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getDeliveries($store_id, $selected_month_param) {
+        $stmt = $this->koneksi->prepare("
+            SELECT
+                d.id, d.qty, d.date,
+                s_from.name AS from_store,
+                s_to.name AS to_store,
+                d.to_store_id,
+                gs_from.name AS item_name,
+                gs_from.size AS item_size,
+                gs_from.price,
+                d.store_id AS sender_id
+            FROM global_stock_deliveries d
+            JOIN stores s_from ON d.store_id = s_from.store_id
+            JOIN stores s_to ON d.to_store_id = s_to.store_id
+            JOIN global_stocks gs_from ON d.global_stock_id = gs_from.id
+            WHERE (d.store_id = ? OR d.to_store_id = ?)
+            AND d.date LIKE ?
+            ORDER BY d.date ASC, d.id ASC
+        ");
+        $stmt->bind_param("iis", $store_id, $store_id, $selected_month_param);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getCategories($store_id) {
+        $stmt = $this->koneksi->prepare("
+            SELECT *
+            FROM global_stock_categories
+            WHERE store_id = ?
+            ORDER BY name ASC
+        ");
+        $stmt->bind_param("i", $store_id);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getStockByStoreId($store_id) {
+        $stmt = $this->koneksi->prepare("
+            SELECT gs.id, gs.store_id, gs.name, gs.size, gsc.name as category_name, gs.price
+            FROM global_stocks gs
+            JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
+            WHERE gs.store_id = ?
+            ORDER BY gsc.name ASC, gs.name ASC
+        ");
+        $stmt->bind_param("i", $store_id);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getStocks($store_id) {
+        $stmt = $this->koneksi->prepare("
+            SELECT
+                gs.*,
+                gsc.name AS category_name
+            FROM global_stocks gs
+            JOIN global_stock_categories gsc
+                ON gsc.id = gs.global_stock_category_id
+            WHERE gs.store_id = ?
+            ORDER BY gsc.name ASC, gs.name ASC, gs.size ASC
+        ");
+        $stmt->bind_param("i", $store_id);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getMonthlyValues($store_id, $selected_month) {
+        $stmt = $this->koneksi->prepare("
+            SELECT global_stock_id, initial_stock, final_stock
+            FROM global_stock_monthly_values
+            WHERE store_id = ? AND month_year = ?
+        ");
+        $stmt->bind_param("is", $store_id, $selected_month);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getDailyValues($store_id, $selected_month_param) {
+        $stmt = $this->koneksi->prepare("
+            SELECT global_stock_id, DAY(date) as day_date, stock_in, stock_out
+            FROM global_stock_daily_values
+            WHERE store_id = ? AND date LIKE ?
+        ");
+        $stmt->bind_param("is", $store_id, $selected_month_param);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getCategoryStockIds($id, $store_id) {
+        return $this->koneksi->query("SELECT id FROM global_stocks WHERE global_stock_category_id = $id AND store_id = '$store_id'")->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public function deleteCategoryStockHistory($stock_ids) {
+        if (!$stock_ids) return;
+        $ids_str = implode(',', $stock_ids);
+        $this->koneksi->query("DELETE FROM global_stock_daily_values WHERE global_stock_id IN ($ids_str)");
+        $this->koneksi->query("DELETE FROM global_stock_monthly_values WHERE global_stock_id IN ($ids_str)");
+        $this->koneksi->query("DELETE FROM global_stock_deliveries WHERE global_stock_id IN ($ids_str) OR to_global_stock_id IN ($ids_str)");
+    }
+
+    public function deleteCategoryStocks($id, $store_id) {
+        return $this->koneksi->query("DELETE FROM global_stocks WHERE global_stock_category_id = $id AND store_id = '$store_id'");
+    }
+
+    public function deleteStockHistory($id) {
+        $this->koneksi->query("DELETE FROM global_stock_daily_values WHERE global_stock_id = $id");
+        $this->koneksi->query("DELETE FROM global_stock_monthly_values WHERE global_stock_id = $id");
+        $this->koneksi->query("DELETE FROM global_stock_deliveries WHERE global_stock_id = $id OR to_global_stock_id = $id");
+    }
+
+    public function deleteCategory($id, $store_id) {
+        $stmt = $this->koneksi->prepare("DELETE FROM global_stock_categories WHERE id = ? AND store_id = ?");
+        $stmt->bind_param("is", $id, $store_id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function deleteStock($id, $store_id) {
+        $stmt = $this->koneksi->prepare("DELETE FROM global_stocks WHERE id = ? AND store_id = ?");
+        $stmt->bind_param("is", $id, $store_id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function findDestinationCategory($store_id, $name) {
+        $stmt = $this->koneksi->prepare("SELECT id FROM global_stock_categories WHERE store_id = ? AND name = ?");
+        $stmt->bind_param("ss", $store_id, $name);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $result;
+    }
+
+    public function createDestinationCategory($store_id, $name) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_categories (store_id, name) VALUES (?, ?)");
+        $stmt->bind_param("ss", $store_id, $name);
+        $stmt->execute();
+        $result = $stmt->insert_id;
+        $stmt->close();
+        return $result;
+    }
+
+    public function createDestinationStock($store_id, $category_id, $item) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("sissd", $store_id, $category_id, $item['name'], $item['size'], $item['price']);
+        $stmt->execute();
+        $result = $stmt->insert_id;
+        $stmt->close();
+        return $result;
+    }
+
+    public function createDelivery($store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_deliveries (store_id, to_store_id, global_stock_id, to_global_stock_id, qty, date) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssiids", $store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function getDailyStock($stock_id, $store_id, $date, $direction = null) {
+        $columns = match ($direction) {
+            'in' => 'id, stock_in',
+            'out' => 'id, stock_out',
+            default => 'id'
+        };
+        $stmt = $this->koneksi->prepare("SELECT $columns FROM global_stock_daily_values WHERE global_stock_id = ? AND store_id = ? AND date = ?");
+        $stmt->bind_param("iss", $stock_id, $store_id, $date);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $result;
+    }
+
+    public function updateDailyStockIn($id, $quantity) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_daily_values SET stock_in = ? WHERE id = ?");
+        $stmt->bind_param("di", $quantity, $id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function createDailyStockIn($stock_id, $store_id, $quantity, $date) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_daily_values (global_stock_id, store_id, stock_in, stock_out, date) VALUES (?, ?, ?, 0, ?)");
+        $stmt->bind_param("isds", $stock_id, $store_id, $quantity, $date);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function updateDailyStockOut($id, $quantity) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_daily_values SET stock_out = ? WHERE id = ?");
+        $stmt->bind_param("di", $quantity, $id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function createDailyStockOut($stock_id, $store_id, $quantity, $date) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_daily_values (global_stock_id, store_id, stock_in, stock_out, date) VALUES (?, ?, 0, ?, ?)");
+        $stmt->bind_param("isds", $stock_id, $store_id, $quantity, $date);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function updateDailyStock($id, $stock_in, $stock_out) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_daily_values SET stock_in = ?, stock_out = ? WHERE id = ?");
+        $stmt->bind_param("ddi", $stock_in, $stock_out, $id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function createDailyStock($stock_id, $store_id, $stock_in, $stock_out, $date) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_daily_values (global_stock_id, store_id, stock_in, stock_out, date) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("isdds", $stock_id, $store_id, $stock_in, $stock_out, $date);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function getPreviousMonthlyValue($stock_id, $store_id, $month) {
+        $stmt = $this->koneksi->prepare("SELECT final_stock FROM global_stock_monthly_values WHERE global_stock_id = ? AND store_id = ? AND month_year < ? ORDER BY month_year DESC LIMIT 1");
+        $stmt->bind_param("iss", $stock_id, $store_id, $month);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $result;
+    }
+
+    public function getMonthlyValue($stock_id, $store_id, $month) {
+        $stmt = $this->koneksi->prepare("SELECT id FROM global_stock_monthly_values WHERE global_stock_id = ? AND store_id = ? AND month_year = ?");
+        $stmt->bind_param("iss", $stock_id, $store_id, $month);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $result;
+    }
+
+    public function createMonthlyValue($stock_id, $store_id, $month, $initial) {
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_monthly_values (global_stock_id, store_id, month_year, initial_stock, final_stock) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("issdd", $stock_id, $store_id, $month, $initial, $initial);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function getMonthlyValuesFrom($stock_id, $store_id, $month) {
+        $stmt = $this->koneksi->prepare("SELECT id, month_year, initial_stock FROM global_stock_monthly_values WHERE global_stock_id = ? AND store_id = ? AND month_year >= ? ORDER BY month_year ASC");
+        $stmt->bind_param("iss", $stock_id, $store_id, $month);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function updateMonthlyInitial($id, $initial) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_monthly_values SET initial_stock = ? WHERE id = ?");
+        $stmt->bind_param("di", $initial, $id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function getMonthlyMovementTotals($stock_id, $store_id, $month_pattern) {
+        $stmt = $this->koneksi->prepare("SELECT SUM(stock_in) as sm, SUM(stock_out) as sk FROM global_stock_daily_values WHERE global_stock_id = ? AND store_id = ? AND date LIKE ?");
+        $stmt->bind_param("iss", $stock_id, $store_id, $month_pattern);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $result;
+    }
+
+    public function updateMonthlyFinal($id, $final) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_monthly_values SET final_stock = ? WHERE id = ?");
+        $stmt->bind_param("di", $final, $id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function updateCurrentStock($id) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET current_stock = (SELECT final_stock FROM global_stock_monthly_values WHERE global_stock_id = ? ORDER BY month_year DESC LIMIT 1) WHERE id = ?");
+        $stmt->bind_param("ii", $id, $id);
+        $result = $stmt->execute();
+        $stmt->close();
+        return $result;
+    }
+
+    public function getExportStocks($store_id) {
+        return $this->koneksi->query("
+            SELECT c.name as cat_name, s.name as item_name, s.size, s.price
+            FROM global_stocks s
+            JOIN global_stock_categories c ON s.global_stock_category_id = c.id
+            WHERE s.store_id = '$store_id'
+            ORDER BY c.name ASC, s.name ASC
+        ");
+    }
+
+    public function escapeCsvValue($value) {
+        return $this->koneksi->real_escape_string($value);
+    }
+
+    public function findImportedCategory($store_id, $name) {
+        return $this->koneksi->query("SELECT id FROM global_stock_categories WHERE LOWER(name) = '$name' AND store_id = '$store_id'")->fetch_assoc();
+    }
+
+    public function createImportedCategory($store_id, $name) {
+        $this->koneksi->query("INSERT INTO global_stock_categories (store_id, name) VALUES ('$store_id', '$name')");
+        return $this->koneksi->insert_id;
+    }
+
+    public function findImportedStock($store_id, $category_id, $name, $size) {
+        return $this->koneksi->query("SELECT id, price FROM global_stocks WHERE LOWER(name) = '$name' AND LOWER(size) = '$size' AND global_stock_category_id = '$category_id' AND store_id = '$store_id'")->fetch_assoc();
+    }
+
+    public function createImportedStock($store_id, $category_id, $name, $size, $price) {
+        return $this->koneksi->query("INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES ('$store_id', '$category_id', '$name', '$size', '$price')");
+    }
+
+    public function updateImportedPrice($id, $price) {
+        return $this->koneksi->query("UPDATE global_stocks SET price = '$price' WHERE id = '$id'");
+    }
 }
-?>
