@@ -5,13 +5,12 @@ require_once __DIR__ . '/../models/Order.php';
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Product.php';
 require_once __DIR__ . '/../models/Finance.php';
-
+require_once __DIR__ . '/../models/Report.php';
 require_once __DIR__ . '/../middleware/AuthMiddleware.php';
-
 require_once __DIR__ . '/../functions/helpers.php';
 
 class ReportController {
-    private $koneksi;
+    private $reportModel;
     private $orderModel;
     private $userModel;
     private $productModel;
@@ -19,16 +18,16 @@ class ReportController {
     private $authMiddleware;
 
     public function __construct($koneksi) {
-        $this->koneksi = $koneksi;
+        $this->reportModel = new Report($koneksi);
         $this->orderModel = new Order($koneksi);
         $this->userModel = new User($koneksi);
         $this->productModel = new Product($koneksi);
         $this->financeModel = new Finance($koneksi);
         $this->authMiddleware = new AuthMiddleware($koneksi);
     }
-    
-    public function index(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+
+    public function index() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
 
@@ -36,32 +35,13 @@ class ReportController {
         $endMonth    = date('Y-m-t 23:59:59');
         $today       = date('Y-m-d');
 
-        $cashTotal = $tfTotal = $jumlahPaymentHarian = $jumlahPaymentBulanan = 0;
-        $pendapatanHarian = $pendapatanBulanan = $total_qty_all_products = 0;
-        $max_qty = $totalOmsetSemuaProduk = $topSalesOmset = 0;
-        $jumlah_pelanggan_belum_bayar = $total_hutang = $omset_offline = $omset_online = 0;
-
-        $top_product_name = $topSalesName = $topUserName = $topKonsumenName = '-';
+        $total_qty_all_products = $max_qty = $topSalesOmset = 0;
+        $top_product_name = $topSalesName = '-';
 
         $digunakan_short = [];
         $tidak_short = [];
 
-        $stmt = $this->koneksi->prepare("
-            SELECT 
-                SUM(CASE WHEN DATE(p.date) = ? THEN 1 ELSE 0 END) AS jml_harian,
-                SUM(CASE WHEN DATE(p.date) = ? THEN p.nominal ELSE 0 END) AS nom_harian,
-                COUNT(p.payment_id) AS jml_bulanan,
-                SUM(p.nominal) AS nom_bulanan,
-                SUM(CASE WHEN UPPER(p.payment_method) = 'CASH' THEN p.nominal ELSE 0 END) AS cash_total,
-                SUM(CASE WHEN UPPER(p.payment_method) IN ('TF', 'TRANSFER') THEN p.nominal ELSE 0 END) AS tf_total
-            FROM payment p
-            JOIN orders o ON p.order_id = o.order_id
-            WHERE o.store_id = ? AND p.date BETWEEN ? AND ?
-        ");
-        $stmt->bind_param("ssiss", $today, $today, $store_id, $startMonth, $endMonth);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?? [];
-        $stmt->close();
+        $row = $this->reportModel->getPaymentSummary($store_id, $today, $startMonth, $endMonth) ?? [];
 
         $jumlahPaymentHarian = (int)($row['jml_harian'] ?? 0);
         $pendapatanHarian = (float)($row['nom_harian'] ?? 0);
@@ -71,22 +51,7 @@ class ReportController {
         $tfTotal = (float)($row['tf_total'] ?? 0);
 
         $product_ids = [];
-        $stmt = $this->koneksi->prepare("
-            SELECT 
-                p.product_id,
-                p.name, 
-                SUM(oi.quantity) AS total_qty,
-                SUM(CASE WHEN (" . stockTrackingSql($this->koneksi, 'products', 'p') . ") THEN oi.amount ELSE 0 END) AS total_omset
-            FROM order_items oi
-            JOIN orders o ON oi.order_id = o.order_id
-            JOIN products p ON p.product_id = oi.product_id
-            WHERE o.store_id = ? AND o.date BETWEEN ? AND ?
-            GROUP BY p.product_id, p.name
-        ");
-        $stmt->bind_param("iss", $store_id, $startMonth, $endMonth);
-        $stmt->execute();
-        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $rows = $this->reportModel->getProductSales($store_id, $startMonth, $endMonth);
 
         foreach ($rows as $row) {
             $pid = (int)$row['product_id'];
@@ -107,81 +72,32 @@ class ReportController {
                 $top_product_name = $prod_name;
             }
 
-            $totalOmsetSemuaProduk += $omset;
-
             if ($omset > $topSalesOmset) {
                 $topSalesOmset = $omset;
                 $topSalesName = $prod_name;
             }
         }
 
-        $not_in = !empty($product_ids) ? implode(',', array_map('intval', $product_ids)) : '0';
-        $stmt = $this->koneksi->prepare("SELECT name FROM products WHERE store_id = ? AND product_id NOT IN ($not_in) LIMIT 3");
-        $stmt->bind_param("i", $store_id);
-        $stmt->execute();
-        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $rows = $this->reportModel->getUnusedProducts($store_id, $product_ids);
 
         foreach ($rows as $row) {
             $tidak_short[] = $row['name'];
         }
 
-        $stmt = $this->koneksi->prepare("
-            SELECT 
-                COUNT(CASE WHEN IFNULL(p.lunas, 0) = 0 AND o.total > IFNULL(p.total_dp, 0) THEN 1 END),
-                SUM(CASE WHEN IFNULL(p.lunas, 0) = 0 AND o.total > IFNULL(p.total_dp, 0) THEN (o.total - IFNULL(p.total_dp, 0)) ELSE 0 END)
-            FROM orders o
-            LEFT JOIN (
-                SELECT order_id, 
-                    SUM(CASE WHEN status='DP' THEN nominal ELSE 0 END) AS total_dp,
-                    MAX(CASE WHEN status='LUNAS' THEN 1 ELSE 0 END) AS lunas
-                FROM payment GROUP BY order_id
-            ) p ON p.order_id = o.order_id
-            WHERE o.store_id = ?
-        ");
-        $stmt->bind_param("i", $store_id);
-        $stmt->execute();
-        $stmt->bind_result($jumlah_pelanggan_belum_bayar, $total_hutang);
-        $stmt->fetch();
-        $stmt->close();
+        $debt = $this->reportModel->getDebtSummary($store_id);
+        $jumlah_pelanggan_belum_bayar = (int)$debt['count'];
+        $total_hutang = (float)$debt['amount'];
 
-        $jumlah_pelanggan_belum_bayar = (int)$jumlah_pelanggan_belum_bayar;
-        $total_hutang = (float)$total_hutang;
-
-        $stmt = $this->koneksi->prepare("SELECT omset_offline, omset_online FROM finance WHERE store_id=? ORDER BY date DESC LIMIT 1");
-        $stmt->bind_param("i", $store_id);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?? [];
-        $stmt->close();
+        $row = $this->reportModel->getLatestFinance($store_id) ?? [];
 
         $omset_offline = (float)($row['omset_offline'] ?? 0);
         $omset_online = (float)($row['omset_online'] ?? 0);
 
-        $stmt = $this->koneksi->prepare("
-            SELECT u.name FROM projects p
-            JOIN users u ON p.user_id = u.user_id
-            WHERE u.store_id=? AND p.process='DIAMBIL' AND p.date BETWEEN ? AND ?
-            GROUP BY p.user_id
-            ORDER BY COUNT(*) DESC LIMIT 1
-        ");
-        $stmt->bind_param("iss", $store_id, $startMonth, $endMonth);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?? [];
-        $stmt->close();
+        $row = $this->reportModel->getTopPickupUser($store_id, $startMonth, $endMonth) ?? [];
 
         $topUserName = $row['name'] ?? '-';
 
-        $stmt = $this->koneksi->prepare("
-            SELECT u.name FROM orders o
-            JOIN users u ON o.user_id=u.user_id
-            WHERE u.store_id=? AND o.date BETWEEN ? AND ?
-            GROUP BY o.user_id
-            ORDER BY COUNT(*) DESC LIMIT 1
-        ");
-        $stmt->bind_param("iss", $store_id, $startMonth, $endMonth);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?? [];
-        $stmt->close();
+        $row = $this->reportModel->getTopOrderUser($store_id, $startMonth, $endMonth) ?? [];
 
         $topKonsumenName = $row['name'] ?? '-';
 
@@ -208,12 +124,12 @@ class ReportController {
         ];
     }
 
-    public function allDetailOrderByIntervalDate(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function allDetailOrderByIntervalDate() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
-        $start_date = ($_GET['start_date'] ?? date('Y-m-d')). ' 00:00:00';
-        $end_date = ($_GET['end_date'] ?? date('Y-m-d')). ' 23:59:59';
+        $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
+        $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59';
         $items = $this->orderModel->getDetailedOrderByIntervalDate($store_id, $start_date, $end_date);
 
         $transaksi_konsumen = [];
@@ -232,49 +148,13 @@ class ReportController {
             'transaksi_item' => $transaksi_item
         ];
     }
-    
-    public function piutang(){
-        if ($this->authMiddleware->isAdminOrManager() == false) {
-            return [];
-        }
+
+    public function piutang() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
         global $store_id;
         $total_hutang = 0;
 
-        $query = "
-            SELECT 
-                o.order_id,
-                o.customer_name AS nama,
-                o.nomorator,
-                o.nomor,
-                o.total,
-                o.user_id,
-                o.date,
-                IFNULL(u.initial, '') AS op_initial,
-                CASE 
-                WHEN ps.lunas = 1 THEN 0
-                ELSE o.total - IFNULL(ps.total_dp, 0)
-                END AS hutang
-            FROM orders o
-            LEFT JOIN (
-                SELECT 
-                    order_id,
-                    MAX(CASE WHEN status = 'LUNAS' THEN 1 ELSE 0 END) AS lunas,
-                    SUM(CASE WHEN status = 'DP' THEN nominal ELSE 0 END) AS total_dp
-                FROM payment
-                GROUP BY order_id
-            ) ps ON o.order_id = ps.order_id
-            LEFT JOIN users u ON o.user_id = u.user_id
-            WHERE o.store_id = ?
-            HAVING hutang > 0
-            ORDER BY o.order_id DESC, o.nomor DESC
-        ";
-
-        $stmt = $this->koneksi->prepare($query);
-        $stmt->bind_param("i", $store_id);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $dataPiutang = $result->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $dataPiutang = $this->reportModel->getReceivables($store_id);
 
         foreach ($dataPiutang as $row) {
             $total_hutang += $row['hutang'];
@@ -284,39 +164,19 @@ class ReportController {
             'total' => $total_hutang
         ];
     }
+
     public function transactionsCapture($custom_start = null, $custom_end = null) {
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
-        
+
         $base_start = $custom_start ?? $_GET['start_date'] ?? date('Y-m-d');
         $base_end = $custom_end ?? $_GET['end_date'] ?? date('Y-m-d');
-        
+
         $start_date = $base_start . ' 00:00:00';
         $end_date = $base_end . ' 23:59:59';
 
-        $sqlTransaksi = "
-            SELECT 
-                p.order_id,
-                o.nomorator, 
-                o.customer_name, 
-                o.system,
-                p.nominal, 
-                p.payment_method, 
-                p.status,
-                p.date AS payment_date,
-                o.date AS order_date
-            FROM payment p
-            JOIN orders o ON p.order_id = o.order_id
-            WHERE o.store_id = ? AND p.date BETWEEN ? AND ?
-            ORDER BY o.system ASC, p.date ASC
-        ";
-
-        $stmt = $this->koneksi->prepare($sqlTransaksi);
-        $stmt->bind_param("iss", $store_id, $start_date, $end_date);
-        $stmt->execute();
-        $rawPayments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $rawPayments = $this->reportModel->getPaymentsByIntervalDate($store_id, $start_date, $end_date);
 
         if (empty($rawPayments)) {
             return [
@@ -326,34 +186,8 @@ class ReportController {
             ];
         }
 
-        $orderIds     = array_unique(array_column($rawPayments, 'order_id'));
-        $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
-        $types        = str_repeat('i', count($orderIds));
-
-        $sqlDpHistory = "
-            WITH ranked_payments AS (
-                SELECT 
-                    order_id, nominal, payment_method, date,
-                    ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY date ASC) as rn,
-                    COUNT(*) OVER (PARTITION BY order_id) as total_frekuensi_bayar
-                FROM payment
-                WHERE order_id IN ($placeholders)
-            )
-            SELECT 
-                order_id, 
-                nominal AS dp_nominal, 
-                payment_method AS dp_method, 
-                date AS dp_date, 
-                total_frekuensi_bayar
-            FROM ranked_payments
-            WHERE rn = 1
-        ";
-
-        $stmtDp = $this->koneksi->prepare($sqlDpHistory);
-        $stmtDp->bind_param($types, ...$orderIds);
-        $stmtDp->execute();
-        $dpResult = $stmtDp->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtDp->close();
+        $orderIds = array_unique(array_column($rawPayments, 'order_id'));
+        $dpResult = $this->reportModel->getFirstPayments($orderIds);
 
         $dpData = [];
         foreach ($dpResult as $d) {
@@ -361,8 +195,8 @@ class ReportController {
         }
 
         $dataHarian     = [];
-        $harian_tf      = 0; 
-        $harian_cash    = 0; 
+        $harian_tf      = 0;
+        $harian_cash    = 0;
         $harian_total   = 0;
 
         $dataPelunasan  = [];
@@ -423,12 +257,12 @@ class ReportController {
 
             $row['status_label'] = $statusLabel;
 
-            if ($method === 'TF' || $method === 'TRANSFER') { 
-                $harian_tf += $nominal; 
-            } else { 
-                $harian_cash += $nominal; 
+            if ($method === 'TF' || $method === 'TRANSFER') {
+                $harian_tf += $nominal;
+            } else {
+                $harian_cash += $nominal;
             }
-            
+
             $harian_total += $nominal;
             $dataHarian[]  = $row;
 
@@ -440,10 +274,10 @@ class ReportController {
                 $row['dp_method']  = $punyaDp ? $dp['dp_method']  : '-';
                 $row['dp_date']    = $punyaDp ? $dp['dp_date']    : '-';
 
-                if ($method === 'TF' || $method === 'TRANSFER') { 
-                    $pelunasan_tf += $nominal; 
-                } else { 
-                    $pelunasan_cash += $nominal; 
+                if ($method === 'TF' || $method === 'TRANSFER') {
+                    $pelunasan_tf += $nominal;
+                } else {
+                    $pelunasan_cash += $nominal;
                 }
 
                 $dataPelunasan[] = $row;
@@ -479,8 +313,8 @@ class ReportController {
         ];
     }
 
-    public function orderAnalysis(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function orderAnalysis() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
 
@@ -491,22 +325,7 @@ class ReportController {
         $data_jumlah_365 = [];
         $data_total_365 = [];
 
-        $stmtChart30 = $this->koneksi->prepare(
-            "SELECT
-                DATE(o.date) AS tanggal,
-                COUNT(DISTINCT o.order_id) AS jumlah_order,
-                COALESCE(SUM(p.nominal),0) AS total_order
-            FROM orders o
-            LEFT JOIN payment p ON p.order_id = o.order_id
-            WHERE o.store_id = ?
-                AND o.date >= CURDATE() - INTERVAL 30 DAY
-            GROUP BY tanggal
-            ORDER BY tanggal ASC"
-        );
-        $stmtChart30->bind_param('i', $store_id);
-        $stmtChart30->execute();
-        $rows30 = $stmtChart30->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtChart30->close();
+        $rows30 = $this->reportModel->getOrderChart30($store_id);
 
         foreach ($rows30 as $row) {
             $data_tanggal[] = $row['tanggal'];
@@ -514,22 +333,7 @@ class ReportController {
             $data_total[] = (float)$row['total_order'];
         }
 
-        $stmt365 = $this->koneksi->prepare(
-            "SELECT
-                DATE_FORMAT(p.date, '%Y-%m') AS bulan,
-                COUNT(DISTINCT o.order_id) AS jumlah_order,
-                SUM(p.nominal) AS total_order
-            FROM orders o
-            JOIN payment p ON o.order_id = p.order_id
-            WHERE o.store_id = ?
-                AND p.date >= CURDATE() - INTERVAL 1 YEAR
-            GROUP BY bulan
-            ORDER BY bulan ASC"
-        );
-        $stmt365->bind_param('i', $store_id);
-        $stmt365->execute();
-        $rows365 = $stmt365->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt365->close();
+        $rows365 = $this->reportModel->getPaymentChart365($store_id);
 
         foreach ($rows365 as $row) {
             $data_bulan_365[] = $row['bulan'];
@@ -537,38 +341,12 @@ class ReportController {
             $data_total_365[] = (float)$row['total_order'];
         }
 
-        $stmtSummary = $this->koneksi->prepare(
-            "SELECT
-                SUM(CASE WHEN p.date >= CURDATE() - INTERVAL 30 DAY THEN p.nominal ELSE 0 END ) AS total30,
-                SUM(CASE WHEN DATE(p.date) = CURDATE() THEN p.nominal ELSE 0 END ) AS total_today
-            FROM payment p
-            JOIN orders o ON o.order_id = p.order_id
-            WHERE o.store_id = ?"
-        );
-        $stmtSummary->bind_param('i', $store_id);
-        $stmtSummary->execute();
-        $summaryRow = $stmtSummary->get_result()->fetch_assoc();
-        $stmtSummary->close();
+        $summaryRow = $this->reportModel->getPaymentTotals($store_id);
 
         $total30 = (float)($summaryRow['total30'] ?? 0);
         $total_today = (float)($summaryRow['total_today'] ?? 0);
 
-        $stmtTop = $this->koneksi->prepare(
-            "SELECT
-                o.customer_name,
-                SUM(p.nominal) AS total
-            FROM orders o
-            JOIN payment p ON o.order_id = p.order_id
-            WHERE o.store_id = ?
-                AND p.date >= CURDATE() - INTERVAL 30 DAY
-            GROUP BY o.customer_name
-            ORDER BY total DESC
-            LIMIT 1"
-        );
-        $stmtTop->bind_param('i', $store_id);
-        $stmtTop->execute();
-        $topRow = $stmtTop->get_result()->fetch_assoc();
-        $stmtTop->close();
+        $topRow = $this->reportModel->getTopCustomer($store_id);
 
         return [
             'chart_30' => [
@@ -589,40 +367,17 @@ class ReportController {
             ]
         ];
     }
-    public function transactionsDetail(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
 
-        global $storeName;
-        global $store_id;
+    public function transactionsDetail() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
-        $search = $_GET['search'] ?? ''; 
-        $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00'; 
-        $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59'; 
+        global $store_id, $storeName;
 
-        $query = "SELECT o.order_id, o.nomorator, o.nomor, o.customer_name, o.date, o.total, o.system, u.name AS operator 
-                FROM orders o 
-                LEFT JOIN users u ON o.user_id = u.user_id 
-                WHERE o.store_id = ? AND o.date BETWEEN ? AND ?";
+        $search = $_GET['search'] ?? '';
+        $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
+        $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59';
 
-        if ($search !== '') {
-            $query .= " AND (o.nomorator = ? OR o.customer_name LIKE ?)";
-        }
-
-        $query .= " ORDER BY o.system ASC, o.order_id DESC";
-
-        $stmt = $this->koneksi->prepare($query);
-
-        if ($search !== '') {
-            $search_like = "%" . $search . "%";
-            $stmt->bind_param("issss", $store_id, $start_date, $end_date, $search, $search_like);
-        } else {
-            $stmt->bind_param("iss", $store_id, $start_date, $end_date);
-        }
-
-        $stmt->execute(); 
-        $orders = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); 
-        $stmt->close();
-
+        $orders = $this->reportModel->getTransactionOrders($store_id, $start_date, $end_date, $search);
 
         $itemsByOrder = [];
         $paymentsByOrder = [];
@@ -633,42 +388,21 @@ class ReportController {
 
         if (!empty($orderIds)) {
 
-            $ids = implode(',', array_map('intval', $orderIds));
-
-            $items = $this->koneksi->query("
-                SELECT 
-                    oi.order_id, 
-                    oi.judul, 
-                    oi.finishing, 
-                    oi.size, 
-                    oi.quantity, 
-                    oi.unit, 
-                    oi.amount, 
-                    oi.product_id,
-                    ( SELECT GROUP_CONCAT(fp.name SEPARATOR ', ')
-                    FROM finishings fp
-                    WHERE FIND_IN_SET(fp.finishing_id, REPLACE(oi.finishing, ' ', ''))
-                    ) AS finishing_names,
-                    COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category
-                FROM order_items oi
-                LEFT JOIN products p ON oi.product_id = p.product_id
-                LEFT JOIN categories c ON p.category_id = c.category_id
-                WHERE oi.order_id IN ($ids)
-            ")->fetch_all(MYSQLI_ASSOC);
+            $items = $this->reportModel->getTransactionItems($orderIds);
 
             foreach ($items as $item) {
                 $itemsByOrder[$item['order_id']][] = $item;
             }
 
-            $payments = $this->koneksi->query(" SELECT * FROM payment WHERE order_id IN ($ids) ")->fetch_all(MYSQLI_ASSOC);
+            $payments = $this->reportModel->getOrderPayments($orderIds);
 
             foreach ($payments as $payment) {
                 $paymentsByOrder[$payment['order_id']][] = $payment;
             }
 
-            $transfers = $this->koneksi->query("SELECT order_id, transfer_id, img, date FROM transfers WHERE order_id IN ($ids) ")->fetch_all(MYSQLI_ASSOC);
+            $transfers = $this->reportModel->getOrderTransfers($orderIds);
 
-            foreach ($transfers as $key => $transfer) {
+            foreach ($transfers as $transfer) {
                 $storeFolder = preg_replace('/[^a-zA-Z0-9_-]/', '_', $storeName ?? 'Toko');
                 $urlDynamic = folder($_ENV['BASE_URL_UPLOAD'] . '/image/buktitf/', $storeName, $transfer['date']) . $transfer['img'];
                 $urlFallback = $_ENV['BASE_URL_UPLOAD'] . '/image/buktitf/' . $storeFolder . '/' . $transfer['img'];
@@ -687,7 +421,7 @@ class ReportController {
                 $transfersByOrder[$transfer['order_id']][] = $transfer;
             }
 
-            $notes = $this->koneksi->query(" SELECT order_id, note FROM note_orders WHERE note_for = 'OP' AND order_id IN ($ids) ")->fetch_all(MYSQLI_ASSOC);
+            $notes = $this->reportModel->getOrderNotes($orderIds);
 
             foreach ($notes as $note) {
                 $notesByOrder[$note['order_id']] = $note['note'];
@@ -701,38 +435,35 @@ class ReportController {
             'transfersByOrder' => $transfersByOrder,
             'notesByOrder' => $notesByOrder
         ];
-
     }
 
-    public function omsetItem(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function omsetItem() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
-        $start_date = ($_GET['start_date'] ?? date('Y-m-d')). ' 00:00:00';
-        $end_date = ($_GET['end_date'] ?? date('Y-m-d')). ' 23:59:59';
+        $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
+        $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59';
 
-        $dataOmsetPerItem = $this->financeModel->getOmsetItemByIntervalDate($store_id, $start_date, $end_date);
-        return $dataOmsetPerItem;
+        return $this->financeModel->getOmsetItemByIntervalDate($store_id, $start_date, $end_date);
     }
 
     public function productUsed() {
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
-        $start_date = ($_GET['start_date'] ?? date('Y-m-d')). ' 00:00:00';
-        $end_date = ($_GET['end_date'] ?? date('Y-m-d')). ' 23:59:59';
+        $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
+        $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59';
 
-        $dataPemakaian = $this->productModel->getMaterialUsageByIntervalDate($store_id, $start_date, $end_date);
-        return $dataPemakaian;
+        return $this->productModel->getMaterialUsageByIntervalDate($store_id, $start_date, $end_date);
     }
 
-    public function statistics(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function statistics() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
 
         global $store_id;
 
-        $start_date = ($_GET['start_date'] ?? date('Y-m-d')). ' 00:00:00';
-        $end_date = ($_GET['end_date'] ?? date('Y-m-d')). ' 23:59:59';
+        $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
+        $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59';
         $users = $this->userModel->getUsersInitial($store_id);
 
         $receiverCounts = [];
@@ -740,55 +471,21 @@ class ReportController {
         $settingCounts  = [];
         $omsetPerUser   = [];
 
-        $stmtOrders = $this->koneksi->prepare("
-            SELECT o.user_id, COUNT(*) as total 
-            FROM orders o
-            WHERE o.store_id = ? AND DATE(o.date) BETWEEN ? AND ?
-            GROUP BY o.user_id
-        ");
-        $stmtOrders->bind_param("iss", $store_id, $start_date, $end_date);
-        $stmtOrders->execute();
-        $resOrders = $stmtOrders->get_result()->fetch_all(MYSQLI_ASSOC);
+        $resOrders = $this->reportModel->getReceiverCounts($store_id, $start_date, $end_date);
         foreach ($resOrders as $row) {
             if (isset($users[$row['user_id']])) {
                 $receiverCounts[$row['user_id']] = (int)$row['total'];
             }
         }
-        $stmtOrders->close();
 
-        $stmtHitung = $this->koneksi->prepare("
-            SELECT p.user_id, COUNT(*) as total 
-            FROM projects p
-            JOIN users u ON p.user_id = u.user_id
-            WHERE u.store_id = ? AND DATE(p.date) BETWEEN ? AND ? AND p.process = 'DIAMBIL'
-            GROUP BY p.user_id
-        ");
-        $stmtHitung->bind_param("iss", $store_id, $start_date, $end_date);
-        $stmtHitung->execute();
-        $resHitung = $stmtHitung->get_result()->fetch_all(MYSQLI_ASSOC);
+        $resHitung = $this->reportModel->getPickupCounts($store_id, $start_date, $end_date);
         foreach ($resHitung as $row) {
             if (isset($users[$row['user_id']])) {
                 $pickupCounts[$row['user_id']] = (int)$row['total'];
             }
         }
-        $stmtHitung->close();
 
-        $stmtSetting = $this->koneksi->prepare("
-            SELECT o.user_id, COUNT(DISTINCT o.order_id) AS total
-            FROM orders o
-            JOIN order_items oi ON oi.order_id = o.order_id
-            JOIN products p ON p.product_id = oi.product_id
-            WHERE o.store_id = ?
-            AND p.store_id = ?
-            AND p.name = 'SETTING'
-            AND o.date BETWEEN ? AND ?
-            GROUP BY o.user_id
-        ");
-        $stmtSetting->bind_param( "iiss", $store_id, $store_id, $start_date, $end_date);
-
-        $stmtSetting->execute();
-        $resSetting = $stmtSetting->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtSetting->close();
+        $resSetting = $this->reportModel->getSettingCounts($store_id, $start_date, $end_date);
 
         foreach ($resSetting as $row) {
             if (isset($users[$row['user_id']])) {
@@ -796,19 +493,7 @@ class ReportController {
             }
         }
 
-        $stmt = $this->koneksi->prepare("
-            SELECT p.nominal, p.order_id, o.order_id, o.user_id
-            FROM payment p
-            JOIN orders o
-                ON FIND_IN_SET(o.order_id, p.order_id)
-            WHERE p.store_id = ? AND o.store_id = ? AND p.date BETWEEN ? AND ?
-        ");
-
-        $stmt->bind_param("iiss", $store_id, $store_id, $start_date, $end_date);
-
-        $stmt->execute();
-        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $result = $this->reportModel->getUserPayments($store_id, $start_date, $end_date);
 
         foreach ($result as $row) {
             $jumlahOrder = substr_count($row['order_id'], ',') + 1;
@@ -825,10 +510,10 @@ class ReportController {
             'settingCounts' => $settingCounts,
             'omsetPerUser' => $omsetPerUser
         ];
-
     }
+
     public function orderArchive() {
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
         global $store_id;
 
         $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
@@ -877,49 +562,15 @@ class ReportController {
         return $result;
     }
 
-    public function maklun(){
+    public function maklun() {
         global $store_id;
 
         $start_date = ($_GET['start_date'] ?? date('Y-m-d')) . ' 00:00:00';
         $end_date = ($_GET['end_date'] ?? date('Y-m-d')) . ' 23:59:59';
 
-        $stmtMaklunan = $this->koneksi->prepare("
-                        SELECT
-                            oi.order_item_id, oi.judul, oi.product_id, oi.size, oi.quantity, oi.finishing,
-                            o.store_id, o.date,
-                            COALESCE(p.name, oi.judul) AS product_name, p.unit_type, p.reasonable_price,
-                            COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
-                            s.name AS branch_name
-                        FROM order_items oi
-                        JOIN orders o ON o.order_id = oi.order_id
-                        LEFT JOIN products p ON p.product_id = oi.product_id
-                        LEFT JOIN categories c ON c.category_id = p.category_id
-                        LEFT JOIN stores s ON s.store_id = o.store_id
-                        WHERE oi.maklun = ? AND o.date BETWEEN ? AND ? ORDER BY o.date ASC
-                        ");
-        $stmtMaklunan->bind_param("iss", $store_id, $start_date, $end_date);
-        $stmtMaklunan->execute();
-        $dataMaklunMasuk = $stmtMaklunan->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtMaklunan->close();
+        $dataMaklunMasuk = $this->reportModel->getMaklunIn($store_id, $start_date, $end_date);
 
-        $stmtNgemaklun = $this->koneksi->prepare("
-                        SELECT
-                            oi.order_item_id, oi.judul, oi.maklun, oi.product_id, oi.size, oi.quantity, oi.finishing,
-                            o.date,
-                            COALESCE(p.name, oi.judul) AS product_name, p.unit_type, p.reasonable_price,
-                            COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
-                            s.name AS branch_name
-                        FROM order_items oi
-                        JOIN orders o ON o.order_id = oi.order_id
-                        LEFT JOIN products p ON p.product_id = oi.product_id
-                        LEFT JOIN categories c ON c.category_id = p.category_id
-                        LEFT JOIN stores s ON s.store_id = oi.maklun
-                        WHERE o.store_id = ? AND oi.maklun != 0 AND o.date BETWEEN ? AND ? ORDER BY o.date ASC
-                        ");
-        $stmtNgemaklun->bind_param("iss", $store_id, $start_date, $end_date);
-        $stmtNgemaklun->execute();
-        $dataMaklunKeluar = $stmtNgemaklun->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtNgemaklun->close();
+        $dataMaklunKeluar = $this->reportModel->getMaklunOut($store_id, $start_date, $end_date);
 
         $all_finishing_ids = [];
         foreach (array_merge($dataMaklunMasuk, $dataMaklunKeluar) as $row) {
@@ -939,115 +590,89 @@ class ReportController {
 
         if (!empty($all_finishing_ids)) {
             $ids_array = array_keys($all_finishing_ids);
-            $placeholders = implode(',', array_fill(0, count($ids_array), '?'));
-            $types = str_repeat('i', count($ids_array));
-
-            $stmtF = $this->koneksi->prepare("SELECT finishing_id, name FROM finishings WHERE finishing_id IN ($placeholders)");
-            $stmtF->bind_param($types, ...$ids_array);
-            $stmtF->execute();
-            $resF = $stmtF->get_result();
-            while ($rF = $resF->fetch_assoc()) {
-                $finishing_names_map[$rF['finishing_id']] = $rF['name'];
+            foreach ($this->reportModel->getMaklunFinishingNames($ids_array) as $finishing) {
+                $finishing_names_map[$finishing['finishing_id']] = $finishing['name'];
             }
-            $stmtF->close();
-
-            $stmtP = $this->koneksi->prepare("SELECT product_id, reasonable_price FROM products WHERE product_id IN ($placeholders)");
-            $stmtP->bind_param($types, ...$ids_array);
-            $stmtP->execute();
-            $resP = $stmtP->get_result();
-            while ($rP = $resP->fetch_assoc()) {
-                $finishing_prices_map[$rP['product_id']] = (float)$rP['reasonable_price'];
-            }
-            $stmtP->close();
-        }
-
-        function processMaklunData(&$dataArray, $finishing_names_map, $finishing_prices_map) {
-            foreach ($dataArray as &$row) {
-                $finishing_price = 0;
-                $f_names = [];
-
-                if (!empty($row['finishing']) && $row['finishing'] !== '-') {
-                    $ids = explode(',', $row['finishing']);
-                    foreach ($ids as $id) {
-                        $clean_id = trim($id);
-                        if (isset($finishing_names_map[$clean_id])) {
-                            $f_names[] = $finishing_names_map[$clean_id];
-                        }
-                        if (isset($finishing_prices_map[$clean_id])) {
-                            $finishing_price += $finishing_prices_map[$clean_id];
-                        }
-                    }
-                }
-                $row['finishing_names'] = !empty($f_names) ? implode(', ', $f_names) : '-';
-
-                $hargaSatuan = 0;
-                if (!empty($row['product_id']) && $row['product_id'] != 0) {
-                    $unit_type = productUnitType($row);
-                    $type = $row['category'] ?? '';
-                    $product_name = $row['product_name'] ?? '';
-                    $reasonable_price = (float)($row['reasonable_price'] ?? 0);
-                    $size = $row['size'] ?? '';
-                    
-                    $base_price_plus_finishing = $reasonable_price + $finishing_price;
-
-                    if ($unit_type === 'MENIT') {
-                        $hargaSatuan = $base_price_plus_finishing * ProductPriceTierController::timeFromSize($size);
-                    } elseif ($unit_type === 'KG') {
-                        $hargaSatuan = $base_price_plus_finishing * ProductPriceTierController::weightFromSize($size);
-                    } elseif ($unit_type === 'M2') {
-                        if (preg_match('/^([\d.]+)[xX]([\d.]+)$/', $size, $match)) {
-                            $p = floatval($match[1]);
-                            $l = floatval($match[2]);
-                            if ($type === 'DTF') {
-                                $hargaSatuan = $p * $base_price_plus_finishing;
-                            } else {
-                                $hargaSatuan = $p * $l * $base_price_plus_finishing;
-                            }
-                        }
-                    } elseif ($unit_type === 'PCS') {
-                        $hargaSatuan = $base_price_plus_finishing;
-                        
-                        if (in_array($type, ['TEKSTIL', 'PAKAIAN', 'JERSEY'], true)) {
-                            $harga_jersey = 0;
-                            if ($size === '5XL') {
-                                $harga_jersey += 50000;
-                            } elseif ($size === '4XL') {
-                                $harga_jersey += 40000;
-                            } elseif ($size === '3XL') {
-                                $harga_jersey += 30000;
-                            } elseif ($size === '2XL') {
-                                $harga_jersey += 20000;
-                            } elseif ($size === 'XL') {
-                                $harga_jersey += 10000;
-                            }
-                            $hargaSatuan += $harga_jersey;
-                        } elseif ($type === 'SUBLIM' && str_contains((string)$product_name, 'BAHAN')) {
-                            $kata = explode(" ", $size);
-                            if (isset($kata[0]) && is_numeric($kata[0])) {
-                                $hargaSatuan *= (float)$kata[0];
-                            }
-                        }
-                    } elseif ($product_name === 'POTONG AKRILIK') {
-                        $hargaSatuan = $base_price_plus_finishing;
-                        $kata = explode(" ", $size);
-                        if (isset($kata[0]) && is_numeric($kata[0])) {
-                            $hargaSatuan *= (float)$kata[0];
-                        }
-                    }
-                }
-                
-                $row['harga_satuan_calc'] = $hargaSatuan;
-                $row['jumlah_harga_calc'] = $hargaSatuan * (float)($row['quantity'] ?? 0);
+            foreach ($this->reportModel->getMaklunFinishingPrices($ids_array) as $product) {
+                $finishing_prices_map[$product['product_id']] = (float)$product['reasonable_price'];
             }
         }
 
-        processMaklunData($dataMaklunMasuk, $finishing_names_map, $finishing_prices_map);
-        processMaklunData($dataMaklunKeluar, $finishing_names_map, $finishing_prices_map);
+        $this->processMaklunData($dataMaklunMasuk, $finishing_names_map, $finishing_prices_map);
+        $this->processMaklunData($dataMaklunKeluar, $finishing_names_map, $finishing_prices_map);
 
-        return[
+        return [
             'maklunIn' => $dataMaklunMasuk,
             'maklunOut' => $dataMaklunKeluar
         ];
     }
 
+    private function processMaklunData(&$dataArray, $finishing_names_map, $finishing_prices_map) {
+        $extraCharge = ['XL' => 10000, '2XL' => 20000, '3XL' => 30000, '4XL' => 40000, '5XL' => 50000];
+        foreach ($dataArray as &$row) {
+            $finishing_price = 0;
+            $f_names = [];
+
+            if (!empty($row['finishing']) && $row['finishing'] !== '-') {
+                $ids = explode(',', $row['finishing']);
+                foreach ($ids as $id) {
+                    $clean_id = trim($id);
+                    if (isset($finishing_names_map[$clean_id])) {
+                        $f_names[] = $finishing_names_map[$clean_id];
+                    }
+                    if (isset($finishing_prices_map[$clean_id])) {
+                        $finishing_price += $finishing_prices_map[$clean_id];
+                    }
+                }
+            }
+            $row['finishing_names'] = !empty($f_names) ? implode(', ', $f_names) : '-';
+
+            $hargaSatuan = 0;
+            if (!empty($row['product_id']) && $row['product_id'] != 0) {
+                $unit_type = productUnitType($row);
+                $type = $row['category'] ?? '';
+                $product_name = $row['product_name'] ?? '';
+                $reasonable_price = (float)($row['reasonable_price'] ?? 0);
+                $size = $row['size'] ?? '';
+
+                $base_price_plus_finishing = $reasonable_price + $finishing_price;
+
+                if ($unit_type === 'MENIT') {
+                    $hargaSatuan = $base_price_plus_finishing * ProductPriceTierController::timeFromSize($size);
+                } elseif ($unit_type === 'KG') {
+                    $hargaSatuan = $base_price_plus_finishing * ProductPriceTierController::weightFromSize($size);
+                } elseif ($unit_type === 'M2') {
+                    if (preg_match('/^([\d.]+)[xX]([\d.]+)$/', $size, $match)) {
+                        $p = floatval($match[1]);
+                        $l = floatval($match[2]);
+                        if ($type === 'DTF') {
+                            $hargaSatuan = $p * $base_price_plus_finishing;
+                        } else {
+                            $hargaSatuan = $p * $l * $base_price_plus_finishing;
+                        }
+                    }
+                } elseif ($unit_type === 'PCS') {
+                    $hargaSatuan = $base_price_plus_finishing;
+
+                    if (in_array($type, ['TEKSTIL', 'PAKAIAN', 'JERSEY'], true)) {
+                        $hargaSatuan += $extraCharge[$size] ?? 0;
+                    } elseif ($type === 'SUBLIM' && str_contains((string)$product_name, 'BAHAN')) {
+                        $kata = explode(" ", $size);
+                        if (isset($kata[0]) && is_numeric($kata[0])) {
+                            $hargaSatuan *= (float)$kata[0];
+                        }
+                    }
+                } elseif ($product_name === 'POTONG AKRILIK') {
+                    $hargaSatuan = $base_price_plus_finishing;
+                    $kata = explode(" ", $size);
+                    if (isset($kata[0]) && is_numeric($kata[0])) {
+                        $hargaSatuan *= (float)$kata[0];
+                    }
+                }
+            }
+
+            $row['harga_satuan_calc'] = $hargaSatuan;
+            $row['jumlah_harga_calc'] = $hargaSatuan * (float)($row['quantity'] ?? 0);
+        }
+    }
 }
