@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../models/Store.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../functions/cacheHelpers.php';
 
 class StoreController {
     private $storeModel;
@@ -12,20 +13,25 @@ class StoreController {
         $this->authMiddleware = new AuthMiddleware($koneksi);
     }
 
-    public function store(){
+    public function store() {
         global $store_id;
         $store = $this->storeModel->getStoreById($store_id);
         send_json_response(true, "Berhasil mengambil data Store", $store);
     }
 
-    public function createMachine(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    private function requestMachineData() {
         global $store_id;
-        $data = (object)[
+        return (object)[
             'name' => trim($_POST['name'] ?? ''),
             'type' => trim($_POST['type'] ?? ''),
             'store_id' => $store_id
         ];
+    }
+
+    public function createMachine() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
+        global $store_id;
+        $data = $this->requestMachineData();
 
         if ($this->storeModel->createMachine($data)) {
             updateStoreCache($store_id, 'machines');
@@ -34,21 +40,16 @@ class StoreController {
             http_response_code(500);
             send_json_response(false, 'Gagal menyimpan data ke database');
         }
-
     }
 
-    public function updateMachine(){
+    public function updateMachine() {
         global $store_id;
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
-        $data = (object)[
-            'name' => trim($_POST['name'] ?? ''),
-            'type' => trim($_POST['type'] ?? ''),
-            'machine_id' => trim($_POST['machine_id'] ?? ''),
-        ];
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
+        $data = $this->requestMachineData();
+        $data->machine_id = trim($_POST['machine_id'] ?? '');
 
         if (empty($data->machine_id)) {
             send_json_response(false, 'ID mesin tidak ditemukan.');
-            exit;
         }
 
         if ($this->storeModel->updateMachine($data)) {
@@ -58,17 +59,15 @@ class StoreController {
             http_response_code(500);
             send_json_response(false, 'Gagal menyimpan data ke database');
         }
-
     }
 
-    public function deleteMachine(){
-        if ($this->authMiddleware->isAdminOrManager() == false) { return []; }
+    public function deleteMachine() {
+        if (!$this->authMiddleware->isAdminOrManager()) return [];
         global $store_id;
         $id = $_POST['machine_id'] ?? 0;
 
         if (empty($id)) {
             send_json_response(false, "ID mesin tidak ditemukan.");
-            exit;
         }
 
         if ($this->storeModel->deleteMachine($id, $store_id)) {
@@ -78,23 +77,21 @@ class StoreController {
             http_response_code(500);
             send_json_response(false, 'Gagal menghapus mesin');
         }
-
     }
 
-    public function machines(){
+    public function machines() {
         global $store_id;
         $machines = $this->storeModel->getMachineByStoreId($store_id);
         send_json_response(true, "Berhasil mengambil data mesin", $machines);
     }
 
-    public function storeName(){
+    public function storeName() {
         global $store_id;
         $stores = $this->storeModel->getStoreForMaklun($store_id);
         send_json_response(true, "Berhasil mengambil data mesin", $stores);
     }
 
-    public function storeLogo(): void
-    {
+    public function storeLogo(): void {
         $path = $_GET['path'] ?? null;
         if (!$path) {
             Response::error('path required', 400);
@@ -102,7 +99,7 @@ class StoreController {
         }
 
         $path = str_replace(['..', '\\'], '', $path);
-        $fullPath = $_ENV['BASE_PATH_UPLOAD'] . '/image/' . $path; 
+        $fullPath = $_ENV['BASE_PATH_UPLOAD'] . '/image/' . $path;
 
         if (!file_exists($fullPath)) {
             Response::error('Logo not found', 404);
@@ -111,6 +108,4 @@ class StoreController {
 
         Response::file($fullPath, mime_content_type($fullPath));
     }
-
 }
-?>
