@@ -178,45 +178,12 @@ class AuthController {
                 $fullUserData = $this->userModel->getUserByUsername($username_input);
 
                 $this->setInfo($fullUserData, $dataStore);
-                $this->insertActivity($fullUserData['user_id'], $address, $date);
-
-                $tempDir = $_ENV['BASE_PATH_UPLOAD'] . '/temp/login';
-                $filePath = $tempDir . '/' . date("Y-m-d") . '.json';
-
-                if (!is_dir($tempDir)) {
-                    mkdir($tempDir, 0775, true);
-                }
-
-                $login_stats = [
-                    'website' => 0,
-                    'desktop_app' => 0,
-                    'users_data' => []
-                ];
-
-                if (file_exists($filePath)) {
-                    $json = file_get_contents($filePath);
-                    $decoded_data = json_decode($json, true);
-                    if (is_array($decoded_data)) {
-                        $login_stats = array_merge($login_stats, $decoded_data);
-                        if (!isset($login_stats['users_data']) || !is_array($login_stats['users_data'])) {
-                            $login_stats['users_data'] = [];
-                        }
-                    }
-                }
-
-                if ($is_desktop_app) {
-                    $login_stats['desktop_app'] += 1;
-                } else {
-                    $login_stats['website'] += 1;
-                }
-
-                $fullUserData['login_time'] = $date;
-                $fullUserData['login_source'] = $is_desktop_app ? 'desktop-app' : 'website';
-                $fullUserData['ip_address'] = $address;
-
-                $login_stats['users_data'][] = $fullUserData;
-
-                file_put_contents($filePath, json_encode($login_stats, JSON_PRETTY_PRINT));
+                $source = match ($client_type) {
+                    'desktop-app' => 'DESKTOP',
+                    'mobile-app' => 'MOBILE',
+                    default => 'WEB'
+                };
+                $this->insertActivity($fullUserData, $address, $date, $source);
 
                 $extra = [];
                 if (!$is_desktop_app) {
@@ -255,7 +222,7 @@ class AuthController {
             error_log('Desktop login: ' . $e->getMessage());
             Response::error($e instanceof InvalidArgumentException ? $e->getMessage() : 'Gagal menyiapkan sesi aplikasi. Coba lagi.', $e instanceof InvalidArgumentException ? 400 : 503);
         }
-        $this->insertActivity($user['user_id'], $this->getClientIP(), date('Y-m-d H:i:s'));
+        $this->insertActivity($user, $this->getClientIP(), date('Y-m-d H:i:s'), 'DESKTOP', $user['administrator_id']);
         $this->setInfo($user, $store);
         $this->session();
     }
@@ -361,12 +328,12 @@ class AuthController {
         ];
     }
 
-    private function insertActivity($userId, $address, $date) {
+    private function insertActivity($user, $address, $date, $source, $administratorId = null) {
         $insert = $this->koneksi->prepare("
-            INSERT INTO login_activity (user_id, address, date)
-            VALUES (?, ?, ?)
+            INSERT INTO login_activity (user_id, store_id, address, date, source, administrator_id)
+            VALUES (?, ?, ?, ?, ?, ?)
         ");
-        $insert->bind_param("iss", $userId, $address, $date);
+        $insert->bind_param("iisssi", $user['user_id'], $user['store_id'], $address, $date, $source, $administratorId);
         $insert->execute();
         $insert->close();
     }
