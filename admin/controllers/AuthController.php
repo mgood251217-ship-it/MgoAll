@@ -112,7 +112,7 @@ class AuthController {
         $client_type = $_SERVER['HTTP_X_CLIENT_TYPE'] ?? '';
 
         try {
-            $retryAfter = (new LoginRateLimiter())->consume($username_input, $_SERVER['REMOTE_ADDR'] ?? 'unknown');
+            $retryAfter = (new LoginRateLimiter())->consume($username_input, $address);
         } catch (Throwable $e) {
             error_log('MGO login limiter unavailable: ' . $e->getMessage());
             http_response_code(503);
@@ -209,10 +209,11 @@ class AuthController {
 
     public function desktopLogin() {
         header('Cache-Control: no-store');
+        $address = $this->getClientIP();
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') Response::error('Permintaan tidak valid.', 405);
         try {
             $ticket = $_POST['ticket'] ?? null;
-            $retryAfter = (new LoginRateLimiter())->consume('desktop-handoff:' . hash('sha256', is_string($ticket) ? $ticket : ''), $_SERVER['REMOTE_ADDR'] ?? 'unknown');
+            $retryAfter = (new LoginRateLimiter())->consume('desktop-handoff:' . hash('sha256', is_string($ticket) ? $ticket : ''), $address);
             if ($retryAfter > 0) Response::error('Terlalu banyak percobaan. Coba lagi nanti.', 429);
             require_once __DIR__ . '/../functions/DesktopLoginTicket.php';
             $user = (new DesktopLoginTicket($this->koneksi))->consume($ticket);
@@ -222,7 +223,7 @@ class AuthController {
             error_log('Desktop login: ' . $e->getMessage());
             Response::error($e instanceof InvalidArgumentException ? $e->getMessage() : 'Gagal menyiapkan sesi aplikasi. Coba lagi.', $e instanceof InvalidArgumentException ? 400 : 503);
         }
-        $this->insertActivity($user, $this->getClientIP(), date('Y-m-d H:i:s'), 'DESKTOP', $user['administrator_id']);
+        $this->insertActivity($user, $address, date('Y-m-d H:i:s'), 'DESKTOP', $user['administrator_id']);
         $this->setInfo($user, $store);
         $this->session();
     }
@@ -266,22 +267,10 @@ class AuthController {
     }
 
     private function getClientIP() {
-        $ipaddress = '';
-        if (isset($_SERVER['HTTP_CLIENT_IP']))
-            $ipaddress = $_SERVER['HTTP_CLIENT_IP'];
-        else if(isset($_SERVER['HTTP_X_FORWARDED_FOR']))
-            $ipaddress = $_SERVER['HTTP_X_FORWARDED_FOR'];
-        else if(isset($_SERVER['HTTP_X_FORWARDED']))
-            $ipaddress = $_SERVER['HTTP_X_FORWARDED'];
-        else if(isset($_SERVER['HTTP_FORWARDED_FOR']))
-            $ipaddress = $_SERVER['HTTP_FORWARDED_FOR'];
-        else if(isset($_SERVER['HTTP_FORWARDED']))
-            $ipaddress = $_SERVER['HTTP_FORWARDED'];
-        else if(isset($_SERVER['REMOTE_ADDR']))
-            $ipaddress = $_SERVER['REMOTE_ADDR'];
-        else
-            $ipaddress = 'UNKNOWN';
-        return $ipaddress;
+        // Proxy tepercaya harus memulihkan IP pengunjung di web server sebelum masuk PHP.
+        $address = $_SERVER['REMOTE_ADDR'] ?? '';
+        return is_string($address) && filter_var($address, FILTER_VALIDATE_IP) !== false
+            ? $address : 'UNKNOWN';
     }
 
     private function dataStore($storeId) {
