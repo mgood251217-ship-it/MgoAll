@@ -15,8 +15,10 @@ $router->add('check_update_dataset', DatasetController::class, 'checkUpdate', ['
 $router->add('users', UserController::class, 'index', ['auth']);
 $router->add('update_user', UserController::class, 'update', ['auth']);
 $router->add('get_initial', UserController::class, 'getInitial', ['auth']);
-$router->add('create_help', UserController::class, 'createHelp', ['auth']);
-$router->add('helps', UserController::class, 'getHelps', ['auth']);
+
+// Help Controller
+$router->add('create_help', HelpController::class, 'create', ['auth']);
+$router->add('helps', HelpController::class, 'index', ['auth']);
 
 // Store Controller
 $router->add('store', StoreController::class, 'store', ['auth']);
