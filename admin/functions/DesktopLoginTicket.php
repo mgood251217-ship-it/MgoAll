@@ -80,6 +80,7 @@ final class DesktopLoginTicket {
             ? $this->user($entry['administrator_id'], $entry['store_id'], $entry['user_id'])
             : $this->owner($entry['administrator_id'], $entry['store_id']);
         if ((int)$user['user_id'] !== $entry['user_id']) throw new InvalidArgumentException('Manager toko telah berubah. Klik Kelola kembali dari Center.');
+        $user['administrator_id'] = (int)$entry['administrator_id'];
         return $user;
     }
 
