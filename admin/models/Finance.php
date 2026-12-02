@@ -82,6 +82,105 @@ class Finance{
         return $result;
     }
 
+    public function getPaymentsForFinance($start, $end) {
+        $stmt = $this->koneksi->prepare("SELECT * FROM payment WHERE date BETWEEN ? AND ?");
+        $stmt->bind_param('ss', $start, $end);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getOrderSystemsByIds($store_id, $orderIds) {
+        if (!$orderIds) return [];
+        $inClause = implode(',', array_map('intval', $orderIds));
+        $stmt = $this->koneksi->prepare("SELECT order_id, system FROM orders WHERE order_id IN ($inClause) AND store_id = ?");
+        $stmt->bind_param('i', $store_id);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $result;
+    }
+
+    public function getFinanceBalanceByDate($store_id, $date) {
+        $saldo = 0;
+        $stmt = $this->koneksi->prepare("SELECT saldo FROM finance WHERE store_id = ? AND date = ? LIMIT 1");
+        $stmt->bind_param('is', $store_id, $date);
+        $stmt->execute();
+        $stmt->bind_result($saldo);
+        $stmt->fetch();
+        $stmt->close();
+        return $saldo ?? 0;
+    }
+
+    public function saveAutomaticIncome($store_id, $information, $nominal, $date) {
+        $income_id = $previousNominal = 0;
+        $stmt = $this->koneksi->prepare("SELECT income_id, nominal FROM income WHERE store_id = ? AND information = ? AND DATE(date) = ? LIMIT 1");
+        $stmt->bind_param('iss', $store_id, $information, $date);
+        $stmt->execute();
+        $stmt->bind_result($income_id, $previousNominal);
+        $exists = $stmt->fetch();
+        $stmt->close();
+
+        if ($exists) {
+            $stmt = $this->koneksi->prepare("UPDATE income SET nominal = ? WHERE income_id = ?");
+            $stmt->bind_param('di', $nominal, $income_id);
+        } else {
+            $stmt = $this->koneksi->prepare("INSERT INTO income (store_id, information, nominal, date) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param('isds', $store_id, $information, $nominal, $date);
+        }
+        $success = $stmt->execute();
+        $stmt->close();
+        return $success;
+    }
+
+    public function getOtherIncomeTotal($store_id, $date) {
+        $nominal = 0;
+        $stmt = $this->koneksi->prepare("SELECT IFNULL(SUM(nominal),0) FROM income WHERE store_id = ? AND DATE(date) = ? AND information NOT LIKE 'INPUT SALDO OTOMATIS%'");
+        $stmt->bind_param('is', $store_id, $date);
+        $stmt->execute();
+        $stmt->bind_result($nominal);
+        $stmt->fetch();
+        $stmt->close();
+        return $nominal;
+    }
+
+    public function getExpenditureTotal($store_id, $date) {
+        $nominal = 0;
+        $stmt = $this->koneksi->prepare("SELECT IFNULL(SUM(nominal),0) FROM expenditures WHERE store_id = ? AND DATE(date) = ?");
+        $stmt->bind_param('is', $store_id, $date);
+        $stmt->execute();
+        $stmt->bind_result($nominal);
+        $stmt->fetch();
+        $stmt->close();
+        return $nominal;
+    }
+
+    public function saveDailyFinance($data) {
+        $count = 0;
+        $stmt = $this->koneksi->prepare("SELECT COUNT(*) FROM finance WHERE store_id = ? AND date = ?");
+        $stmt->bind_param('is', $data->store_id, $data->date);
+        $stmt->execute();
+        $stmt->bind_result($count);
+        $stmt->fetch();
+        $stmt->close();
+
+        if ($count > 0) {
+            $stmt = $this->koneksi->prepare("UPDATE finance SET omset_offline = ?, omset_online = ?, saldo = ?, transfer = ?, expenditure = ? WHERE store_id = ? AND date = ?");
+            $stmt->bind_param('dddddis', $data->omset_offline, $data->omset_online, $data->saldo, $data->transfer, $data->expenditure, $data->store_id, $data->date);
+        } else {
+            $stmt = $this->koneksi->prepare("INSERT INTO finance (store_id, omset_offline, omset_online, saldo, transfer, expenditure, date) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param('iddddds', $data->store_id, $data->omset_offline, $data->omset_online, $data->saldo, $data->transfer, $data->expenditure, $data->date);
+        }
+        $success = $stmt->execute();
+        $stmt->close();
+        return $success;
+    }
+
+    public function getExpenditureCategories() {
+        return $this->koneksi->query("SELECT * FROM expenditure_categories")->fetch_all(MYSQLI_ASSOC);
+    }
+
     public function getFinanceByIntervalDate($store_id, $start_date, $end_date){
         $stmt = $this->koneksi->prepare("SELECT * FROM finance WHERE store_id = ? AND date BETWEEN ? AND ? ORDER BY date ASC");
         $stmt->bind_param("iss", $store_id, $start_date, $end_date);
