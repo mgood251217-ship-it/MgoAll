@@ -2,7 +2,6 @@
 require_once __DIR__ . '/../models/Payment.php';
 require_once __DIR__ . '/../models/Order.php';
 require_once __DIR__ . '/../models/Project.php';
-require_once __DIR__ . '/../models/Finance.php';
 require_once __DIR__ . '/../controllers/FinanceController.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
@@ -12,17 +11,15 @@ class PaymentController {
     private $orderModel;
     private $projectModel;
     private $financeController;
-    private $koneksi;
 
     public function __construct($koneksi) {
-        $this->koneksi = $koneksi;
         $this->paymentModel = new Payment($koneksi);
         $this->orderModel = new Order($koneksi);
         $this->projectModel = new Project($koneksi);
         $this->financeController = new FinanceController($koneksi);
     }
 
-    public function create(){
+    public function create() {
         global $store_id;
         $isLunas = isset($_POST['lunas_method']);
         $order_id = $_POST['order_id'] ?? '';
@@ -48,18 +45,17 @@ class PaymentController {
             exit;
         }
 
-        $nominal = moneyDecimal($nominalCents);
         $totalPaidCents = $paidCents + $nominalCents;
-        $total_paid = moneyDecimal($totalPaidCents);
         $isLunasStatus = $totalPaidCents >= $totalCents;
 
-        $data = new stdClass();
-        $data->order_id = $order_id;
-        $data->store_id = $store_id;
-        $data->nominal = $nominal;
-        $data->payment_method = $isLunas ? $_POST['lunas_method'] : ($_POST['payment_method'] ?? '');
-        $data->status = $isLunasStatus ? 'LUNAS' : 'DP';
-        $data->date = date('Y-m-d H:i:s');
+        $data = (object)[
+            'order_id' => $order_id,
+            'store_id' => $store_id,
+            'nominal' => moneyDecimal($nominalCents),
+            'payment_method' => $isLunas ? $_POST['lunas_method'] : ($_POST['payment_method'] ?? ''),
+            'status' => $isLunasStatus ? 'LUNAS' : 'DP',
+            'date' => date('Y-m-d H:i:s')
+        ];
 
         if (!$this->paymentModel->createPayment($data)) {
             send_json_response(false, 'Pembayaran gagal disimpan.');
@@ -67,18 +63,9 @@ class PaymentController {
         }
         $this->financeController->refreshFinance($store_id, date('Y-m-d'));
 
-        $lastProcess = $this->projectModel->getLastProjectProcessByOrderId($order_id);
-        $data->process = ($lastProcess && $lastProcess !== 'BELUM BAYAR') ? $lastProcess : 'BELUM DIPROSES';
-        $this->projectModel->updateProject($data);
+        $keteranganBaru = $this->updateOrderProcess($data);
+        $totalBayar = $this->paymentLabel($data, $totalCents, $totalPaidCents);
 
-        $lastStatus = $this->projectModel->getLastProjectStatusByOrderId($order_id);
-        $keteranganBaru = title_case($lastProcess ?: ($lastStatus ?: '-'));
-
-        if ($isLunasStatus) {
-            $totalBayar = title_case("LUNAS " . $data->payment_method);
-        } else {
-            $totalBayar = "<div style='font-size: 12px; line-height: 12px;'>DP: " . format_rupiah($total_paid) . " | Sisa : " . format_rupiah(moneyDecimal($totalCents - $totalPaidCents)) . "</div>";
-        }
         updateStoreCache($store_id, 'orders');
         updateStoreCache($store_id, 'payments');
         updateStoreCache($store_id, 'finance');
@@ -99,24 +86,35 @@ class PaymentController {
         ]);
     }
 
-    public function orderPayment(){
+    public function orderPayment() {
         $order_id = $_GET['order_id'] ?? 0;
         $total = $this->orderModel->getOneValue($order_id, 'total');
         $payments = $this->paymentModel->getPaymentByOrderId($order_id);
         $paid = $this->paymentModel->getPaidByOrderId($order_id);
 
-        $is_lunas = false;
-        if (moneyCents($total) > 0 && moneyCents($paid) >= moneyCents($total)) {
-            $is_lunas = true;
-        };
+        $totalCents = moneyCents($total);
+        $paidCents = moneyCents($paid);
 
         return [
             'payments' => $payments,
             'paid' => $paid,
-            'is_lunas' => $is_lunas
+            'is_lunas' => $totalCents > 0 && $paidCents >= $totalCents
         ];
-
     }
 
+    private function updateOrderProcess($data) {
+        $lastProcess = $this->projectModel->getLastProjectProcessByOrderId($data->order_id);
+        $data->process = ($lastProcess && $lastProcess !== 'BELUM BAYAR') ? $lastProcess : 'BELUM DIPROSES';
+        $this->projectModel->updateProject($data);
+
+        $lastStatus = $this->projectModel->getLastProjectStatusByOrderId($data->order_id);
+        return title_case($lastProcess ?: ($lastStatus ?: '-'));
+    }
+
+    private function paymentLabel($data, $totalCents, $totalPaidCents) {
+        if ($data->status === 'LUNAS') return title_case('LUNAS ' . $data->payment_method);
+        $totalPaid = format_rupiah(moneyDecimal($totalPaidCents));
+        $remaining = format_rupiah(moneyDecimal($totalCents - $totalPaidCents));
+        return "<div style='font-size: 12px; line-height: 12px;'>DP: " . $totalPaid . " | Sisa : " . $remaining . "</div>";
+    }
 }
-?>
