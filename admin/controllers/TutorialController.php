@@ -1,18 +1,16 @@
 <?php
+require_once __DIR__ . '/../models/Tutorial.php';
 require_once __DIR__ . '/../functions/helpers.php';
 
-class TutorialController
-{
-    private $koneksi;
+class TutorialController {
+    private $tutorialModel;
 
-    public function __construct($koneksi)
-    {
-        $this->koneksi = $koneksi;
+    public function __construct($koneksi) {
+        $this->tutorialModel = new Tutorial($koneksi);
     }
 
-    public function tutorials()
-    {
-        $data = $this->koneksi->query('SELECT * FROM tutorials ORDER BY created_at DESC, id DESC')->fetch_all(MYSQLI_ASSOC);
+    public function tutorials() {
+        $data = $this->tutorialModel->getTutorials();
         $base = rtrim($_ENV['BASE_URL_UPLOAD'] ?? '', '/');
         foreach ($data as &$tutorial) {
             $tutorial['video_url'] = !empty($tutorial['video_filename'])
@@ -23,5 +21,4 @@ class TutorialController
         unset($tutorial);
         send_json_response(true, 'Data tutorial berhasil diambil.', $data);
     }
-
 }
