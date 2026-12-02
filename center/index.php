@@ -63,6 +63,10 @@ switch ($route) {
         require 'pages/activities.php';
         break;
 
+    case 'login-activity':
+        require 'pages/login_activity.php';
+        break;
+
     case 'price-tiers':
         require 'pages/price_tiers.php';
         break;

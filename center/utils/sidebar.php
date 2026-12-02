@@ -24,6 +24,7 @@ $sidebarGroups = [
     ['label' => 'Laporan', 'icon' => 'fa-chart-line', 'items' => [
         ['path' => 'analysis', 'label' => 'Analisis', 'icon' => 'fa-chart-line'],
         ['path' => 'activities', 'label' => 'Aktivitas', 'icon' => 'fa-list-alt', 'all' => true],
+        ['path' => 'login-activity', 'label' => 'Aktivitas Login', 'icon' => 'fa-sign-in-alt', 'all' => true],
         ['path' => 'product-history', 'label' => 'Riwayat Produk', 'icon' => 'fa-history', 'all' => true],
     ]],
     ['label' => 'Pengaturan', 'icon' => 'fa-cog', 'items' => [
