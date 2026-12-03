@@ -1,17 +1,20 @@
 <?php
 require_once __DIR__ . '/../functions/productStock.php';
 require_once __DIR__ . '/GlobalProduct.php';
+require_once __DIR__ . '/GlobalFinishing.php';
 require_once __DIR__ . '/Order.php';
 
 class Report {
     private $koneksi;
     private $globalProducts;
+    private $globalFinishings;
     private $orderModel;
     private $productVariants;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
         $this->globalProducts = new GlobalProduct($koneksi);
+        $this->globalFinishings = new GlobalFinishing($koneksi);
         $this->orderModel = new Order($koneksi);
         $this->productVariants = new ProductVariant($koneksi);
     }
@@ -511,6 +514,9 @@ class Report {
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        $prices=array_column($this->globalFinishings->pricesForFinishings(array_column($result,'finishing_id')),null,'finishing_id');
+        foreach ($result as &$row) if (isset($prices[$row['finishing_id']])) $row['reasonable_price']=$prices[$row['finishing_id']]['reasonable_price'];
+        unset($row);
         return $result;
     }
 }

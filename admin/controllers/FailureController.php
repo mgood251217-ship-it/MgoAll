@@ -4,6 +4,7 @@ require_once __DIR__ . '/../models/Failure.php';
 require_once __DIR__ . '/FailureReasonController.php';
 require_once __DIR__ . '/../models/Product.php';
 require_once __DIR__ . '/../models/GlobalProduct.php';
+require_once __DIR__ . '/../models/GlobalFinishing.php';
 require_once __DIR__ . '/../controllers/OrderController.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
@@ -15,6 +16,7 @@ class FailureController {
     private $failureModel;
     private $failureReasons;
     private $globalProducts;
+    private $globalFinishings;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
@@ -23,6 +25,7 @@ class FailureController {
         $this->orderController = new OrderController($koneksi);
         $this->productModel = new Product($koneksi);
         $this->globalProducts = new GlobalProduct($koneksi);
+        $this->globalFinishings = new GlobalFinishing($koneksi);
     }
 
     public function index() {
@@ -306,6 +309,9 @@ class FailureController {
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
+        $prices=array_column($this->globalFinishings->pricesForFinishings(array_column($rows,'finishing_id'),$store_id),null,'finishing_id');
+        foreach ($rows as &$row) if (isset($prices[$row['finishing_id']])) $row['failed_price']=$prices[$row['finishing_id']]['failed_price'];
+        unset($row);
         return array_column($rows, null, 'finishing_id');
     }
 

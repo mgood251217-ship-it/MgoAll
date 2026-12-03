@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../models/Product.php';
 require_once __DIR__ . '/../models/GlobalProduct.php';
+require_once __DIR__ . '/../models/GlobalFinishing.php';
 require_once __DIR__ . '/ProductFinishingPriceController.php';
 require_once __DIR__ . '/ProductFinishingController.php';
 require_once __DIR__ . '/FinishingMigrationController.php';
@@ -23,11 +24,13 @@ class ProductController {
     private $laserConversions;
     private $variants;
     private $globalProducts;
+    private $globalFinishings;
 
     public function __construct($koneksi) {
         $this->db = $koneksi;
         $this->productModel = new Product($koneksi);
         $this->globalProducts = new GlobalProduct($koneksi);
+        $this->globalFinishings = new GlobalFinishing($koneksi);
         $this->packagePrices = new ProductFinishingPriceController($koneksi);
         $this->laserConversions = new ProductLaserConversionController($koneksi);
         $this->variants = new ProductVariantController($koneksi);
@@ -52,6 +55,13 @@ class ProductController {
     }
 
     private function clientFinishingUnits($finishings) {
+        global $store_id;
+        $prices=array_column($this->globalFinishings->pricesForFinishings(array_column($finishings,'finishing_id'),$store_id),null,'finishing_id');
+        foreach ($finishings as &$finishing) if (isset($prices[$finishing['finishing_id']])) {
+            $finishing['reasonable_price']=$prices[$finishing['finishing_id']]['reasonable_price'];
+            $finishing['failed_price']=$prices[$finishing['finishing_id']]['failed_price'];
+        }
+        unset($finishing);
         $schema = filter_var($_GET['unit_schema'] ?? 0, FILTER_VALIDATE_INT) ?: 0;
         if ($schema >= 4) return $finishings;
         foreach ($finishings as &$finishing) $finishing['unit_type'] = productUnitType($finishing);

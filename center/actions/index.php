@@ -18,6 +18,10 @@ switch ($action) {
         require_once __DIR__ . '/../controllers/GlobalProductController.php';
         (new GlobalProductController($koneksi))->getLinkOptions();
         break;
+    case 'save_global_finishing':
+        require_once __DIR__ . '/../controllers/GlobalFinishingController.php';
+        (new GlobalFinishingController($koneksi))->save();
+        break;
     case 'save_global_product':
         require_once __DIR__ . '/../controllers/GlobalProductController.php';
         (new GlobalProductController($koneksi))->save();
