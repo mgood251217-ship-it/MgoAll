@@ -73,6 +73,7 @@ $router->add('delete_order_item', OrderController::class, 'deleteItem', ['auth']
 $router->add('delete_order_discount', OrderController::class, 'deleteDiscount', ['auth']);
 $router->add('full_price_item', OrderController::class, 'fullPrice', ['auth']);
 $router->add('update_maklun', OrderController::class, 'updateMaklun', ['auth']);
+$router->add('update_maklun_process', OrderController::class, 'updateMaklunProcess', ['auth']);
 // Project
 $router->add('update_project', OrderController::class, 'updateProject', ['auth']);
 // Note

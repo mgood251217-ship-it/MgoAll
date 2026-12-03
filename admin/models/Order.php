@@ -7,6 +7,7 @@ use LDAP\Result;
 class Order {
     private $koneksi;
     private $packagePrices;
+    private $maklunProcessReady;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
@@ -193,12 +194,40 @@ class Order {
         return $success;
     }
 
+    public function hasMaklunProcess() {
+        if ($this->maklunProcessReady === null) {
+            $row = $this->koneksi->query("SELECT COUNT(*) AS total FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order_items' AND COLUMN_NAME = 'maklun_process'")->fetch_assoc();
+            $this->maklunProcessReady = (int)$row['total'] === 1;
+        }
+        return $this->maklunProcessReady;
+    }
+
+    public function getMaklunItem($item, $destination) {
+        $stmt = $this->koneksi->prepare('SELECT oi.order_item_id, oi.order_id, o.store_id
+            FROM order_items oi JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+            WHERE oi.order_item_id = ? AND oi.maklun = ? FOR UPDATE');
+        $stmt->bind_param('ii', $item, $destination); $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        return $row;
+    }
+
+    public function updateMaklunProcess($item, $destination, $status) {
+        $stmt = $this->koneksi->prepare('UPDATE order_items SET maklun_process = ? WHERE order_item_id = ? AND maklun = ?');
+        $stmt->bind_param('sii', $status, $item, $destination);
+        $success = $stmt->execute(); $stmt->close();
+        return $success;
+    }
+
     public function updateMaklun($data) {
         $where = ' WHERE order_item_id = ? AND order_id = ? AND store_id = ?
             AND EXISTS (SELECT 1 FROM orders o WHERE o.order_id = order_items.order_id AND o.store_id = order_items.store_id)
             AND (? = 0 OR EXISTS (SELECT 1 FROM stores s WHERE s.store_id = ?))';
-        $stmt = $this->koneksi->prepare('UPDATE order_items SET maklun = ?' . $where);
-        $stmt->bind_param('iiiiii', $data->store_id_maklun, $data->order_item_id, $data->order_id, $data->store_id, $data->store_id_maklun, $data->store_id_maklun);
+        $reset = $this->hasMaklunProcess() ? "maklun_process = CASE WHEN maklun = ? THEN maklun_process ELSE 'BELUM' END, " : '';
+        $params = [$data->store_id_maklun, $data->order_item_id, $data->order_id, $data->store_id, $data->store_id_maklun, $data->store_id_maklun];
+        if ($reset !== '') array_unshift($params, $data->store_id_maklun);
+        $stmt = $this->koneksi->prepare('UPDATE order_items SET ' . $reset . 'maklun = ?' . $where);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params);
         $success = $stmt->execute();
         $changed = $stmt->affected_rows > 0;
         $stmt->close();
