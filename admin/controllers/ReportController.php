@@ -593,8 +593,8 @@ class ReportController {
             foreach ($this->reportModel->getMaklunFinishingNames($ids_array) as $finishing) {
                 $finishing_names_map[$finishing['finishing_id']] = $finishing['name'];
             }
-            foreach ($this->reportModel->getMaklunFinishingPrices($ids_array) as $product) {
-                $finishing_prices_map[$product['product_id']] = (float)$product['reasonable_price'];
+            foreach ($this->reportModel->getMaklunFinishingPrices($ids_array) as $finishing) {
+                $finishing_prices_map[$finishing['finishing_id']] = (float)$finishing['reasonable_price'];
             }
         }
 
