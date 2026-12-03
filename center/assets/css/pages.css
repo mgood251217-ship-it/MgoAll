@@ -570,7 +570,7 @@ a {
   padding: 12px;
 }
 .catalog-products-table { min-width: 1400px; }
-.catalog-finishings-table { min-width: 1100px; }
+.catalog-finishings-table { min-width: 1310px; }
 .catalog-table .product-selection-cell { width: 56px; padding: 4px 6px; }
 .catalog-products-table th:nth-child(5),
 .catalog-products-table td:nth-child(5),
@@ -580,15 +580,15 @@ a {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.catalog-products-table .catalog-global-cell {
+.catalog-table .catalog-global-cell {
   min-width: 210px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .catalog-products-table td:nth-child(7),
 .catalog-products-table td:nth-child(8),
-.catalog-finishings-table td:nth-child(5),
-.catalog-finishings-table td:nth-child(6) { white-space: nowrap; }
+.catalog-finishings-table td:nth-child(6),
+.catalog-finishings-table td:nth-child(7) { white-space: nowrap; }
 .catalog-products-table th:nth-child(9),
 .catalog-products-table td:nth-child(9),
 .catalog-products-table th:nth-child(10),

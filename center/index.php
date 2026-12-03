@@ -51,6 +51,10 @@ switch ($route) {
         require 'pages/products.php';
         break;
 
+    case 'global-finishings':
+        require 'pages/global_finishings.php';
+        break;
+
     case 'global-products':
         require 'pages/global_products.php';
         break;

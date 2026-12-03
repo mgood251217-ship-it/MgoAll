@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../admin/controllers/ProductVariantController.php';
 require_once __DIR__ . '/../../admin/controllers/ProductBundleController.php';
 require_once __DIR__ . '/../../admin/models/ProductFinishing.php';
 require_once __DIR__ . '/../../admin/models/GlobalProduct.php';
+require_once __DIR__ . '/../../admin/models/GlobalFinishing.php';
 class StoreController {
     private $koneksi;
 
@@ -214,6 +215,7 @@ class StoreController {
             }
         }
         (new GlobalProduct($this->koneksi))->copyLinks($productMap, $variantMap);
+        (new GlobalFinishing($this->koneksi))->copyLinks($finishingMap);
         $bundleModel = new ProductBundleController($this->koneksi);
         foreach ($bundleModel->getByStore($sourceId) as $bundle) {
             $sourceProduct = (int)$bundle['product_id'];

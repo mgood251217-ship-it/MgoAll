@@ -3,15 +3,18 @@ require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../../admin/functions/productPrices.php';
 require_once __DIR__ . '/../../admin/functions/productStock.php';
 require_once __DIR__ . '/../../admin/models/GlobalProduct.php';
+require_once __DIR__ . '/../../admin/models/GlobalFinishing.php';
 require_once __DIR__ . '/../../admin/controllers/ProductPriceTierController.php';
 require_once __DIR__ . '/ProductHistoryController.php';
 require_once __DIR__ . '/../../admin/controllers/ProductFinishingController.php';
 require_once __DIR__ . '/../../admin/controllers/FinishingMigrationController.php';
 class ProductController {
     private $koneksi;
+    private $globalFinishings;
 
     public function __construct($db) {
         $this->koneksi = $db;
+        $this->globalFinishings = new GlobalFinishing($db);
     }
 
     public function getIndexData($access) {
@@ -166,9 +169,12 @@ class ProductController {
                 }
             }
             $fStmt->close();
+            $finishingPrices=array_column($this->globalFinishings->pricesForFinishings(array_column($finishingsData,'finishing_id'),$store_id),null,'finishing_id');
+            foreach ($finishingsData as $index=>$row) $finishingsData[$index]['global_finishing']=$finishingPrices[$row['finishing_id']] ?? null;
         }
 
         return [
+            'global_finishings_ready' => $this->globalFinishings->isAvailable(),
             'global_products_ready' => $globalReady,
             'global_failure_prices_ready' => $globalFailureReady,
             'finishing_settings_ready' => $finishingSettings->isAvailable(),
@@ -433,6 +439,7 @@ class ProductController {
                     'Satuan finishing ' . $source['name'] . ' berbeda di cabang tujuan.'
                 );
             }
+            $this->globalFinishings->copyLinks([$finishingId => (int)$matches[0]['finishing_id']]);
             return $finishingMap[$finishingId] = (int) $matches[0]['finishing_id'];
         }
         $this->copyProductQuery(
@@ -449,6 +456,7 @@ class ProductController {
         )->close();
         $newId = (int)$this->koneksi->insert_id;
         saveStockTracking($this->koneksi, 'finishings', $newId, ['track_stock' => (int)tracksStock($source)]);
+        $this->globalFinishings->copyLinks([$finishingId => $newId]);
         return $finishingMap[$finishingId] = $newId;
     }
 
@@ -632,12 +640,13 @@ class ProductController {
                         $categoryId = (int)$this->koneksi->insert_id;
                     }
                     $stmt = $this->copyProductQuery(
-                        'SELECT finishing_id FROM finishings WHERE store_id = ? AND category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) FOR UPDATE',
+                        'SELECT finishing_id, unit_type FROM finishings WHERE store_id = ? AND category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) FOR UPDATE',
                         [$targetId, $categoryId, $finishing['name']]
                     );
-                    $exists = $stmt->get_result()->num_rows > 0;
+                    $matches = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
                     $stmt->close();
-                    if ($exists) {
+                    if ($matches) {
+                        if (count($matches)===1 && productUnitType($matches[0])===productUnitType($finishing)) $this->globalFinishings->copyLinks([$finishing['finishing_id']=>$matches[0]['finishing_id']]);
                         $skipped++;
                         continue;
                     }
@@ -646,13 +655,15 @@ class ProductController {
                         [$categoryId, $finishing['unit_type'], $finishing['name'], $finishing['price'],
                             $finishing['reasonable_price'], $finishing['failed_price'], $targetId]
                     )->close();
-                    saveStockTracking($this->koneksi, 'finishings', (int)$this->koneksi->insert_id, ['track_stock' => (int)tracksStock($finishing)]);
+                    $newFinishing=(int)$this->koneksi->insert_id;
+                    saveStockTracking($this->koneksi, 'finishings', $newFinishing, ['track_stock' => (int)tracksStock($finishing)]);
+                    $this->globalFinishings->copyLinks([$finishing['finishing_id']=>$newFinishing]);
                     $added++;
                 }
             }
             $this->koneksi->commit();
             $transaction = false;
-            $saved = $added > 0;
+            $saved = $added > 0 || $this->globalFinishings->isAvailable();
             $targetCount = count($targets);
             $_SESSION['swal_success'] = "$added finishing berhasil disalin ke $targetCount cabang. $skipped finishing yang sudah ada dipertahankan.";
         } catch (Throwable $e) {

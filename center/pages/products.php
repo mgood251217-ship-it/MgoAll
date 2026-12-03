@@ -329,6 +329,7 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                     <th class="migrated-style-78">No</th>
                     <th>Kategori</th>
                     <th>Nama Finishing</th>
+                    <th>Finishing Global</th>
                     <th>Harga</th>
                     <th>Stok</th>
                     <th title="Jumlah baris order_items yang memakai finishing ini, bukan total quantity">Jumlah Item Order</th>
@@ -338,7 +339,7 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
             <tbody>
                 <?php if (empty($data['finishings'])): ?>
                     <tr>
-                        <td class="migrated-style-80" colspan="8">Tidak ada finishing ditemukan</td>
+                        <td class="migrated-style-80" colspan="9">Tidak ada finishing ditemukan</td>
                     </tr>
                 <?php else: ?>
                     <?php 
@@ -354,6 +355,15 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                                 <?php if (!empty($row['unit_type']) && $row['unit_type'] !== '~'): ?>
                                     <span class="migrated-style-90">(<?= htmlspecialchars($row['unit_type']) ?>)</span>
                                 <?php endif; ?>
+                            </td>
+                            <td class="catalog-global-cell">
+                                <?php $globalFinishing=$row['global_finishing']; ?>
+                                <?php if($globalFinishing): ?>
+                                    <?php if($administratorAccess->isAll()): ?>
+                                        <a href="/global-finishings?global_id=<?= (int)$globalFinishing['global_finishing_id'] ?>&amp;store_id=<?= (int)$data['current_store_id'] ?>"><?= htmlspecialchars($globalFinishing['global_name'],ENT_QUOTES,'UTF-8') ?></a>
+                                    <?php else: ?><?= htmlspecialchars($globalFinishing['global_name'],ENT_QUOTES,'UTF-8') ?><?php endif; ?>
+                                    <small style="display:block;color:var(--color-text-muted)">Maklun: <?= format_rupiah($globalFinishing['reasonable_price']) ?><br>Kegagalan: <?= format_rupiah($globalFinishing['failed_price']) ?></small>
+                                <?php else: ?><small style="color:var(--color-warning)"><?= !$data['global_finishings_ready'] ? 'Belum disiapkan' : (!empty($row['global_finishing_id']) ? 'Master tidak tersedia' : 'Belum terhubung') ?></small><?php endif; ?>
                             </td>
                             <td><?= format_rupiah($row['price'] ?? 0) ?></td>
                             <td><?= tracksStock($row) ? format_stock($row['stock'] ?? 0) : 'Tanpa batas' ?></td>
@@ -381,6 +391,9 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                                     data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>">Migrasi</button>
                                 <button <?= !$canProductAction('copy_finishings') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-kelola btn-open" data-bs-toggle="modal" data-bs-target="#copyFinishingsModal"
                                     data-id="<?= (int)$row['finishing_id'] ?>" data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>">Salin</button>
+                                <?php if($administratorAccess->isAll() && $data['global_finishings_ready']): ?>
+                                    <a class="btn-action btn-kelola btn-open" href="/global-finishings?tab=links&amp;store_id=<?= (int)$data['current_store_id'] ?>&amp;finishing_id=<?= (int)$row['finishing_id'] ?>"><?= $globalFinishing ? 'Ubah hubungan' : 'Hubungkan' ?></a>
+                                <?php endif; ?>
                                 </div>
                             </td>
                         </tr>
