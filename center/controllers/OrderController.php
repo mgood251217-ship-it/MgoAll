@@ -12,6 +12,7 @@ require_once __DIR__ . '/../functions/cacheHelper.php';
 require_once 'ProductController.php';
 require_once 'PaymentController.php';
 require_once __DIR__ . '/ProductHistoryController.php';
+require_once __DIR__ . '/../../admin/controllers/NotificationController.php';
 class OrderController {
     private $koneksi;
     private $packagePrices;
@@ -407,6 +408,7 @@ class OrderController {
             if ($target === $source) $target = 0;
             $data = (object)['store_id' => $source, 'store_id_maklun' => $target, 'order_item_id' => $itemId, 'order_id' => $orderId];
             if (!(new Order($this->koneksi))->updateMaklun($data)) throw new InvalidArgumentException('Toko tujuan tidak tersedia atau item maklun sudah berubah. Muat ulang order.');
+            $notified = (new NotificationController($this->koneksi))->maklunReceived($source, $target, $orderId, $itemId, $previous);
             $this->koneksi->commit(); $transaction = false;
         } catch (Throwable $e) {
             if ($transaction) $this->koneksi->rollback();
@@ -417,7 +419,10 @@ class OrderController {
         $message = 'Maklun berhasil diperbarui.';
         try {
             foreach (array_unique([$source, $previous, $target]) as $store) {
-                if ($store > 0) updateStoreCache($store, $store === $source ? ['orders', 'maklun'] : ['maklun']);
+                if ($store < 1) continue;
+                $modules = $store === $source ? ['orders', 'maklun'] : ['maklun'];
+                if ($notified && $store === $target) $modules[] = 'notifications';
+                updateStoreCache($store, $modules);
             }
             updateOrderTrigger($source, $orderId);
         } catch (Throwable $e) {

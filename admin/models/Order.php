@@ -177,8 +177,8 @@ class Order {
         return $stmt->execute();
     }
 
-    public function getOrderItem($order_item_id, $store_id) {
-        $stmt = $this->koneksi->prepare("SELECT * FROM order_items WHERE order_item_id = ? AND store_id = ?");
+    public function getOrderItem($order_item_id, $store_id, $lock = false) {
+        $stmt = $this->koneksi->prepare("SELECT * FROM order_items WHERE order_item_id = ? AND store_id = ?" . ($lock ? ' FOR UPDATE' : ''));
         $stmt->bind_param("ii", $order_item_id, $store_id);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_assoc();
