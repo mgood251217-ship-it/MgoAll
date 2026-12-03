@@ -225,8 +225,6 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                                     data-name="<?= htmlspecialchars($row['name']) ?>"
                                     data-category="<?= $row['category_id'] ?>"
                                     data-price="<?= $row['price'] ?>"
-                                    data-reasonable-price="<?= $row['reasonable_price'] ?? 0 ?>"
-                                    data-failed-price="<?= $row['failed_price'] ?? 0 ?>"
                                     data-stock="<?= $row['stock'] ?>"
                                     data-track-stock="<?= tracksStock($row) ? '1' : '0' ?>" data-unit-type="<?= htmlspecialchars(strtr($row['unit_type'] ?? 'PCS', ['M2' => 'M', 'CM2' => 'CM', '~' => 'PCS'])) ?>">
                                     <i class="fas fa-pen" aria-hidden="true"></i> Edit
@@ -570,14 +568,6 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                     <input type="number" class="form-control-custom" name="price" step="0.01" min="0" max="9999999999999.99" value="0" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label-custom">Harga Maklun (Rp)</label>
-                    <input type="number" class="form-control-custom" name="reasonable_price" step="0.01" min="0" max="9999999999999.99" value="0" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label-custom">Harga Kegagalan (Rp)</label>
-                    <input type="number" class="form-control-custom" name="failed_price" step="0.01" min="0" max="9999999999999.99" value="0" required>
-                </div>
-                <div class="mb-3">
                     <label class="form-label-custom">Stok Awal</label>
                     <input type="number" class="form-control-custom" name="stock" step="0.0001" min="-99999999999.9999" max="99999999999.9999" value="0" required>
                 </div>
@@ -631,14 +621,6 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                 <div class="mb-3">
                     <label class="form-label-custom">Harga Jual (Rp)</label>
                     <input type="number" class="form-control-custom" name="price" step="0.01" min="0" max="9999999999999.99" id="edit_product_price" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label-custom">Harga Maklun (Rp)</label>
-                    <input type="number" class="form-control-custom" name="reasonable_price" step="0.01" min="0" max="9999999999999.99" id="edit_product_reasonable_price" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label-custom">Harga Kegagalan (Rp)</label>
-                    <input type="number" class="form-control-custom" name="failed_price" step="0.01" min="0" max="9999999999999.99" id="edit_product_failed_price" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label-custom">Stok</label>
@@ -1514,8 +1496,6 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_product_name').value = button.getAttribute('data-name');
             document.getElementById('edit_product_category').value = button.getAttribute('data-category');
             document.getElementById('edit_product_price').value = button.getAttribute('data-price');
-            document.getElementById('edit_product_reasonable_price').value = button.getAttribute('data-reasonable-price');
-            document.getElementById('edit_product_failed_price').value = button.getAttribute('data-failed-price');
             document.getElementById('edit_product_stock').value = button.getAttribute('data-stock');
             document.getElementById('edit_product_unit_type').value = button.getAttribute('data-unit-type') || 'PCS';
             document.getElementById('edit_product_track_stock').checked = button.getAttribute('data-track-stock') !== '0';

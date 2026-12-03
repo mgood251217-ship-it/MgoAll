@@ -434,9 +434,9 @@ class Report {
         $withVariants = $global || $this->productVariants->isAvailable();
         $joins = $withVariants ? 'LEFT JOIN product_variants v ON v.id = oi.product_variant_id AND v.product_id = p.product_id AND v.store_id = p.store_id' : '';
         $fields = $withVariants ? 'oi.product_variant_id, v.options_json AS variant_options_json' : 'NULL AS product_variant_id, NULL AS variant_options_json';
-        if (!$global) return ['p.reasonable_price', $joins, $fields];
+        if (!$global) return ['0 AS reasonable_price', $joins, $fields];
         return [
-            'COALESCE(gv.maklun_price, gp.maklun_price, p.reasonable_price) AS reasonable_price',
+            'COALESCE(gv.maklun_price, gp.maklun_price, 0) AS reasonable_price',
             $joins . ' LEFT JOIN global_products gp ON gp.id = p.global_product_id
             LEFT JOIN global_product_variants gv ON gv.id = v.global_variant_id AND gv.global_product_id = gp.id',
             $fields

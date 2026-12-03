@@ -8,8 +8,8 @@ class Product{
     }
 
     public function createProduct ($data) {
-        $stmt = $this->koneksi->prepare("INSERT INTO products (store_id, category_id, name, price, unit_type, reasonable_price, failed_price) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("iisssss", $data->store_id, $data->category_id, $data->name, $data->price, $data->unit, $data->reasonable_price, $data->failed_price);
+        $stmt = $this->koneksi->prepare("INSERT INTO products (store_id, category_id, name, price, unit_type) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("iisss", $data->store_id, $data->category_id, $data->name, $data->price, $data->unit);
         $success = $stmt->execute();
         if ($success) saveStockTracking($this->koneksi, 'products', (int)($this->koneksi->insert_id), (array)$data);
         $stmt->close();
@@ -26,8 +26,8 @@ class Product{
     }
  
     public function updateProduct ($data) {
-        $stmt = $this->koneksi->prepare("UPDATE products SET category_id = ?, name = ?, price = ?, unit_type = ?, reasonable_price = ?, failed_price = ? WHERE product_id = ? LIMIT 1");
-        $stmt->bind_param("isssssi", $data->category_id, $data->name, $data->price, $data->unit, $data->reasonable_price, $data->failed_price, $data->id);
+        $stmt = $this->koneksi->prepare("UPDATE products SET category_id = ?, name = ?, price = ?, unit_type = ? WHERE product_id = ? LIMIT 1");
+        $stmt->bind_param("isssi", $data->category_id, $data->name, $data->price, $data->unit, $data->id);
         $success = $stmt->execute();
         if ($success) saveStockTracking($this->koneksi, 'products', (int)($data->id), (array)$data);
         $stmt->close();
