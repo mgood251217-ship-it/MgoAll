@@ -60,7 +60,7 @@ class GlobalProduct {
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $price = $joins = '';
         if ($this->hasVariantFailurePrices()) {
-            $price = ', COALESCE(gv.failed_price, gp.failed_price, p.failed_price) AS failed_price';
+            $price = ', COALESCE(gv.failed_price, gp.failed_price, 0) AS failed_price';
             $joins = 'LEFT JOIN global_products gp ON gp.id = p.global_product_id
                 LEFT JOIN global_product_variants gv ON gv.id = v.global_variant_id AND gv.global_product_id = gp.id';
         }
@@ -77,7 +77,7 @@ class GlobalProduct {
         $ids = array_values(array_unique(array_map('intval', $ids)));
         if (!$ids || !$this->isAvailable()) return [];
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $failedPrice = $this->hasFailurePrices() ? 'g.failed_price' : 'p.failed_price';
+        $failedPrice = $this->hasFailurePrices() ? 'g.failed_price' : '0';
         return $this->query("SELECT p.product_id, g.id AS global_product_id, g.name AS global_name,
                 g.maklun_price AS reasonable_price, $failedPrice AS failed_price
             FROM products p JOIN global_products g ON g.id = p.global_product_id

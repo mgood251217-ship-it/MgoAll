@@ -262,8 +262,6 @@ $unitList = ['PCS', 'M2', 'CM2', 'RIM'];
               ['type' => 'select', 'name' => 'category_id', 'id' => 'edit_category_id', 'label' => 'Jenis', 'required' => true, 'options' => $optionsJenis, 'no_default_option' => true],
               ['type' => 'text', 'name' => 'name', 'id' => 'edit_name', 'label' => 'Nama Barang', 'required' => true],
               ['type' => 'number', 'name' => 'price', 'custom_attr' => 'step="0.01" min="0" max="9999999999999.99"', 'id' => 'edit_price', 'label' => 'Harga', 'required' => true],
-              ['type' => 'number', 'name' => 'reasonable_price', 'custom_attr' => 'step="0.01" min="0" max="9999999999999.99"', 'id' => 'edit_reasonable_price', 'label' => 'Harga Maklun'],
-              ['type' => 'number', 'name' => 'failed_price', 'custom_attr' => 'step="0.01" min="0" max="9999999999999.99"', 'id' => 'edit_failed_price', 'label' => 'Harga Kegagalan'],
               ['type' => 'select', 'name' => 'unit_type', 'id' => 'edit_unit_type', 'label' => 'Satuan', 'required' => true, 'options' => $optionsUnit, 'no_default_option' => true]
           ]
       ]);
@@ -286,8 +284,6 @@ $unitList = ['PCS', 'M2', 'CM2', 'RIM'];
               ['type' => 'select', 'name' => 'category_id', 'id' => 'add_category_id', 'label' => 'Jenis', 'required' => true, 'options' => $optionsJenis],
               ['type' => 'text', 'name' => 'name', 'id' => 'add_name', 'label' => 'Nama Barang', 'required' => true],
               ['type' => 'number', 'name' => 'price', 'custom_attr' => 'step="0.01" min="0" max="9999999999999.99"', 'id' => 'add_price', 'label' => 'Harga', 'required' => true],
-              ['type' => 'number', 'name' => 'reasonable_price', 'custom_attr' => 'step="0.01" min="0" max="9999999999999.99"', 'id' => 'add_reasonable_price', 'label' => 'Harga Maklun', 'required' => true],
-              ['type' => 'number', 'name' => 'failed_price', 'custom_attr' => 'step="0.01" min="0" max="9999999999999.99"', 'id' => 'add_failed_price', 'label' => 'Harga Gagal', 'required' => true],
               ['type' => 'select', 'name' => 'unit_type', 'id' => 'add_unit_type', 'label' => 'Satuan', 'required' => true, 'options' => $optionsUnit]
           ]
       ]);
@@ -385,8 +381,6 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('edit_name').value = button.getAttribute('data-name') || '';
       document.getElementById('edit_price').value = button.getAttribute('data-price') || '';
       document.getElementById('edit_unit_type').value = button.getAttribute('data-unit') || '';
-      document.getElementById('edit_reasonable_price').value = button.getAttribute('data-reasonable') || '';
-      document.getElementById('edit_failed_price').value = button.getAttribute('data-failed') || '';
     });
   }
 

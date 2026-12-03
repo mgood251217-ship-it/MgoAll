@@ -116,8 +116,6 @@ $data = $controller->getIndexData($access);
                                     data-name="<?= htmlspecialchars($row['name']) ?>"
                                     data-category="<?= $row['category_id'] ?>"
                                     data-price="<?= $row['price'] ?>"
-                                    data-reasonable-price="<?= $row['reasonable_price'] ?? 0 ?>"
-                                    data-failed-price="<?= $row['failed_price'] ?? 0 ?>"
                                     data-stock="<?= $row['stock'] ?>"
                                     data-track-stock="<?= tracksStock($row) ? '1' : '0' ?>" data-unit-type="<?= htmlspecialchars(strtr($row['unit_type'] ?? 'PCS', ['M2' => 'M', 'CM2' => 'CM', '~' => 'PCS'])) ?>">
                                     <i class="fas fa-pen"></i>
@@ -286,14 +284,6 @@ $data = $controller->getIndexData($access);
                     <input type="number" class="form-control-custom" name="price" value="0" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label-custom">Harga Maklun (Rp)</label>
-                    <input type="number" class="form-control-custom" name="reasonable_price" value="0" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label-custom">Harga Kegagalan (Rp)</label>
-                    <input type="number" class="form-control-custom" name="failed_price" value="0" required>
-                </div>
-                <div class="mb-3">
                     <label class="form-label-custom">Stok Awal</label>
                     <input type="number" class="form-control-custom" name="stock" value="0" required>
                 </div>
@@ -346,14 +336,6 @@ $data = $controller->getIndexData($access);
                 <div class="mb-3">
                     <label class="form-label-custom">Harga Jual (Rp)</label>
                     <input type="number" class="form-control-custom" name="price" id="edit_product_price" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label-custom">Harga Maklun (Rp)</label>
-                    <input type="number" class="form-control-custom" name="reasonable_price" id="edit_product_reasonable_price" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label-custom">Harga Kegagalan (Rp)</label>
-                    <input type="number" class="form-control-custom" name="failed_price" id="edit_product_failed_price" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label-custom">Stok</label>
@@ -526,8 +508,6 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_product_name').value = button.getAttribute('data-name');
             document.getElementById('edit_product_category').value = button.getAttribute('data-category');
             document.getElementById('edit_product_price').value = button.getAttribute('data-price');
-            document.getElementById('edit_product_reasonable_price').value = button.getAttribute('data-reasonable-price');
-            document.getElementById('edit_product_failed_price').value = button.getAttribute('data-failed-price');
             document.getElementById('edit_product_stock').value = button.getAttribute('data-stock');
             document.getElementById('edit_product_unit_type').value = button.getAttribute('data-unit-type') || 'PCS';
             document.getElementById('edit_product_track_stock').checked = button.getAttribute('data-track-stock') !== '0';

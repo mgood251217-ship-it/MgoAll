@@ -828,15 +828,13 @@ class ProductController {
                         $existingProducts++;
                     } else {
                         $this->copyProductQuery(
-                            'INSERT INTO products (store_id, category_id, name, unit_type, price, reasonable_price, failed_price, stock) VALUES (?, ?, ?, ?, ?, ?, ?, 0)',
+                            'INSERT INTO products (store_id, category_id, name, unit_type, price, stock) VALUES (?, ?, ?, ?, ?, 0)',
                             [
                                 $targetId,
                                 $categoryId,
                                 $product['name'],
                                 $product['unit_type'],
-                                $product['price'],
-                                $product['reasonable_price'],
-                                $product['failed_price']
+                                $product['price']
                             ]
                         )->close();
                         $targetProduct = (int) $this->koneksi->insert_id;
@@ -1540,7 +1538,7 @@ class ProductController {
             $categoryId = $categoryId === '' ? null : filter_var($categoryId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $unit = $_POST['unit_type'] ?? 'PCS';
             if ($storeId <= 0 || $name === '' || $categoryId === false || !in_array($unit, ['~', 'PCS', 'M', 'M2', 'CM', 'CM2', 'MENIT', 'KG'], true)) throw new InvalidArgumentException('Periksa toko, nama, kategori, dan satuan produk.');
-            [$price, $reasonablePrice, $failedPrice] = $this->requestPrices();
+            [$price] = $this->requestPrices('products');
             $stock = $this->requestStock();
             $this->koneksi->begin_transaction(); $transaction = true;
             $stmt = $this->koneksi->prepare('SELECT administrator FROM stores WHERE store_id = ? FOR UPDATE');
@@ -1551,8 +1549,8 @@ class ProductController {
                 $stmt->bind_param('ii', $categoryId, $storeId); $stmt->execute(); $category = $stmt->get_result()->fetch_assoc(); $stmt->close();
                 if (!$category) throw new InvalidArgumentException('Kategori tidak tersedia di toko ini.');
             }
-            $stmt = $this->koneksi->prepare('INSERT INTO products (store_id, category_id, name, price, reasonable_price, failed_price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-            $stmt->bind_param('iissssss', $storeId, $categoryId, $name, $price, $reasonablePrice, $failedPrice, $stock, $unit);
+            $stmt = $this->koneksi->prepare('INSERT INTO products (store_id, category_id, name, price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('iissss', $storeId, $categoryId, $name, $price, $stock, $unit);
             $stmt->execute(); $productId = (int)$this->koneksi->insert_id; $stmt->close();
             saveStockTracking($this->koneksi, 'products', $productId, $_POST);
             $history->record($productId, (int)$admin['administrator_id']);
@@ -1606,8 +1604,8 @@ class ProductController {
         return $stock;
     }
 
-    private function requestPrices() {
-        $prices = productPriceValues($_POST);
+    private function requestPrices($table = 'finishings') {
+        $prices = productPriceValues($table === 'products' ? ['price' => $_POST['price'] ?? '0'] : $_POST);
         if ($prices === null) {
             $_SESSION['swal_error'] = 'Harga harus berupa angka positif atau nol, maksimal 13 digit dan 2 angka desimal.';
             header('Location: ' . $this->productReturnUrl());
@@ -1620,13 +1618,18 @@ class ProductController {
         $store_id = $_POST['store_id'] ?? null;
         $category_id = !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null;
         $name = trim($_POST['name'] ?? '');
-        [$price, $reasonable_price, $failed_price] = $this->requestPrices();
+        [$price, $reasonable_price, $failed_price] = $this->requestPrices($table);
         $stock = $this->requestStock();
         $unit_type = trim($_POST['unit_type'] ?? '');
 
         if ($store_id && $name) {
-            $stmt = $this->koneksi->prepare("INSERT INTO $table (store_id, category_id, name, price, reasonable_price, failed_price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("iissssss", $store_id, $category_id, $name, $price, $reasonable_price, $failed_price, $stock, $unit_type);
+            if ($table === 'products') {
+                $stmt = $this->koneksi->prepare('INSERT INTO products (store_id, category_id, name, price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?)');
+                $stmt->bind_param('iissss', $store_id, $category_id, $name, $price, $stock, $unit_type);
+            } else {
+                $stmt = $this->koneksi->prepare("INSERT INTO $table (store_id, category_id, name, price, reasonable_price, failed_price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->bind_param('iissssss', $store_id, $category_id, $name, $price, $reasonable_price, $failed_price, $stock, $unit_type);
+            }
 
             if ($stmt->execute()) {
                 saveStockTracking($this->koneksi, $table, (int)$this->koneksi->insert_id, $_POST);
@@ -1650,7 +1653,7 @@ class ProductController {
         $id = $_POST[$id_column] ?? null;
         $category_id = !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null;
         $name = trim($_POST['name'] ?? '');
-        [$price, $reasonable_price, $failed_price] = $this->requestPrices();
+        [$price, $reasonable_price, $failed_price] = $this->requestPrices($table);
         $stock = $this->requestStock();
         $unit_type = trim($_POST['unit_type'] ?? '');
 
@@ -1661,8 +1664,13 @@ class ProductController {
             $store_id = $stmtGet->get_result()->fetch_assoc()['store_id'] ?? null;
             $stmtGet->close();
 
-            $stmt = $this->koneksi->prepare("UPDATE $table SET category_id=?, name=?, price=?, reasonable_price=?, failed_price=?, stock=?, unit_type=? WHERE $id_column=?");
-            $stmt->bind_param("issssssi", $category_id, $name, $price, $reasonable_price, $failed_price, $stock, $unit_type, $id);
+            if ($table === 'products') {
+                $stmt = $this->koneksi->prepare('UPDATE products SET category_id=?, name=?, price=?, stock=?, unit_type=? WHERE product_id=?');
+                $stmt->bind_param('issssi', $category_id, $name, $price, $stock, $unit_type, $id);
+            } else {
+                $stmt = $this->koneksi->prepare("UPDATE $table SET category_id=?, name=?, price=?, reasonable_price=?, failed_price=?, stock=?, unit_type=? WHERE $id_column=?");
+                $stmt->bind_param('issssssi', $category_id, $name, $price, $reasonable_price, $failed_price, $stock, $unit_type, $id);
+            }
 
             if ($stmt->execute()) {
                 if ($store_id) {

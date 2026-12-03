@@ -43,10 +43,8 @@ class ProductController {
         $prices = array_column($this->globalProducts->pricesForProducts(array_column($products, 'product_id'), $store_id), null, 'product_id');
         $schema = filter_var($_GET['unit_schema'] ?? 0, FILTER_VALIDATE_INT) ?: 0;
         foreach ($products as &$product) {
-            if (isset($prices[$product['product_id']])) {
-                $product['reasonable_price'] = $prices[$product['product_id']]['reasonable_price'];
-                $product['failed_price'] = $prices[$product['product_id']]['failed_price'];
-            }
+            $product['reasonable_price'] = $prices[$product['product_id']]['reasonable_price'] ?? 0;
+            $product['failed_price'] = $prices[$product['product_id']]['failed_price'] ?? 0;
             if ($schema < 2 && ($product['unit_type'] ?? '') === 'KG') $product['unit_type'] = 'PCS';
             if ($schema < 3) $product['unit_type'] = productUnitType($product);
         }
@@ -233,7 +231,7 @@ class ProductController {
         header('Content-Type: application/json');
         $data = $this->requestData();
 
-        $this->validateProductData($data);
+        $this->validateProductData($data, true);
 
         if ($this->productModel->createFinishing($data)) {
             updateStoreCache($data->store_id, 'finishings');
@@ -269,7 +267,7 @@ class ProductController {
         header('Content-Type: application/json');
         $data = $this->requestData();
 
-        $this->validateProductData($data);
+        $this->validateProductData($data, true);
 
         if ($this->productModel->updateFinishing($data)) {
             updateStoreCache($data->store_id, 'finishings');
@@ -396,12 +394,12 @@ class ProductController {
         return $data;
     }
 
-    private function validateProductData($data) {
+    private function validateProductData($data, $finishing = false) {
         if (empty($data->name) || !is_scalar($data->price) || trim((string)$data->price) === '' || empty($data->unit)) {
             send_json_response(false, 'Validasi gagal: Nama, harga, dan satuan harus diisi.');
             exit;
         }
-        $prices = productPriceValues((array)$data);
+        $prices = productPriceValues($finishing ? (array)$data : ['price' => $data->price]);
         if ($prices === null) {
             send_json_response(false, 'Harga harus berupa angka positif atau nol, maksimal 13 digit dan 2 angka desimal.');
             exit;

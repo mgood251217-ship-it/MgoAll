@@ -285,7 +285,7 @@ class FailureController {
     private function applyGlobalFailurePrices($products, $store) {
         $prices = array_column($this->globalProducts->pricesForProducts(array_column($products, 'product_id'), $store), null, 'product_id');
         foreach ($products as &$product) {
-            if (isset($prices[$product['product_id']])) $product['failed_price'] = $prices[$product['product_id']]['failed_price'];
+            $product['failed_price'] = $prices[$product['product_id']]['failed_price'] ?? 0;
         }
         unset($product);
         return $products;
