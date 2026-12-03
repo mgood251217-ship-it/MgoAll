@@ -53,3 +53,27 @@ function updateOrderTrigger($store_id, $order_id) {
         return $data;
     });
 }
+
+// Menumpang respons API; tidak menghitung notifikasi atau membaca database.
+function sendMgoNotificationHeaders($dataset = null) {
+    global $store_id;
+    static $sent = false;
+    $store = (int)($store_id ?? 0);
+    if ($sent || $store < 1 || headers_sent()) return;
+    if ($dataset === null) {
+        $path = ($_ENV['BASE_PATH_UPLOAD'] ?? '') . '/temp/dataset/store_' . $store . '.json';
+        if (!is_file($path) || !is_readable($path)) $dataset = [];
+        else {
+            $file = @fopen($path, 'r');
+            if (!$file) return;
+            try {
+                if (!flock($file, LOCK_SH | LOCK_NB)) return;
+                $dataset = json_decode(stream_get_contents($file), true);
+            } finally { flock($file, LOCK_UN); fclose($file); }
+        }
+    }
+    $version = max(0, (int)($dataset['notifications_updated_at'] ?? 0));
+    header('X-MGO-Store-ID: ' . $store);
+    header('X-MGO-Notifications-Version: ' . $version);
+    $sent = true;
+}

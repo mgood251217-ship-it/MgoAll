@@ -15,6 +15,7 @@ if (in_array($origin, $allowedOrigins, true)) {
 	header("Vary: Origin");
 }
 
+header("Access-Control-Expose-Headers: X-MGO-Store-ID, X-MGO-Notifications-Version");
 header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-Client-Type");
 

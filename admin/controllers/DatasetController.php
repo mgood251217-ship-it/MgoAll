@@ -40,6 +40,7 @@ class DatasetController {
         $orders = $this->readCache($order_trigger_path);
         if ($orders) $data['order_trigger'] = $orders;
 
+        sendMgoNotificationHeaders($data);
         send_json_response(true, 'success', $data);
     }
 }
