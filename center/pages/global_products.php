@@ -50,7 +50,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     <div class="filter-card">Skema Produk Global belum tersedia. Jalankan SQL persiapan Produk Global terlebih dahulu.</div>
 <?php else: ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <a class="<?= $data['tab'] === 'prices' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'prices']) ?>">Tarif Maklun</a>
+        <a class="<?= $data['tab'] === 'prices' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'prices']) ?>">Tarif Maklun &amp; Kegagalan</a>
         <a class="<?= $data['tab'] === 'links' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'links']) ?>">Hubungkan Produk Lokal</a>
     </div>
     <div class="filter-card">
@@ -76,7 +76,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         </form>
     </div>
 
-    <?php if ($data['tab'] === 'prices'): ?>
+    <?php if ($data['tab'] !== 'links'): ?>
         <?php if ($global): ?>
             <div class="filter-card">
                 <h3><?= $escape($global['name']) ?></h3>
@@ -85,31 +85,51 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     <?php $hidden(); ?>
                     <input type="hidden" name="csrf" value="<?= $csrf ?>">
                     <input type="hidden" name="command" value="prices">
-                    <div class="form-group mb-3">
-                        <label for="globalPrice">Harga maklun per <?= $escape($global['unit_type']) ?></label>
-                        <input id="globalPrice" type="number" name="maklun_price" class="form-control" value="<?= $escape($global['maklun_price']) ?>" min="0" max="9999999999999.99" step="0.01" required>
+                    <div class="filter-form mb-3">
+                        <div class="form-group" style="flex:1">
+                            <label for="globalMaklunPrice">Harga maklun per <?= $escape($global['unit_type']) ?></label>
+                            <input id="globalMaklunPrice" type="number" name="maklun_price" class="form-control" value="<?= $escape($global['maklun_price']) ?>" min="0" max="9999999999999.99" step="0.01" required>
+                        </div>
+                        <?php if ($data['failureReady']): ?>
+                            <div class="form-group" style="flex:1">
+                                <label for="globalFailurePrice">Harga kegagalan per <?= $escape($global['unit_type']) ?></label>
+                                <input id="globalFailurePrice" type="number" name="failed_price" class="form-control" value="<?= $escape($global['failed_price']) ?>" min="0" max="9999999999999.99" step="0.01" required>
+                            </div>
+                        <?php endif; ?>
                     </div>
+                    <?php if (!$data['failureReady']): ?>
+                        <p>Jalankan <code>center/utils/global_failure_prices.sql</code> sekali untuk menyiapkan harga kegagalan global.</p>
+                    <?php elseif (!$data['variantFailureReady']): ?>
+                        <p>Untuk tarif kegagalan khusus varian, jalankan <code>center/utils/global_variant_failure_prices.sql</code> sekali.</p>
+                    <?php endif; ?>
                     <?php if ($data['variants']): ?>
-                        <p>Tarif varian yang kosong mengikuti tarif produk.</p>
+                        <p>Harga varian yang kosong mengikuti harga produk masing-masing.</p>
                         <div class="table-scroll mb-3">
                             <table class="table-modern">
-                                <thead><tr><th>Varian</th><th>Tarif khusus (opsional)</th></tr></thead>
+                                <thead><tr><th>Varian</th><th>Harga maklun</th><th>Harga kegagalan</th></tr></thead>
                                 <tbody>
                                 <?php foreach ($data['variants'] as $variant): ?>
                                     <tr>
                                         <td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
                                         <td><input type="number" class="form-control" name="variant_prices[<?= (int)$variant['id'] ?>]" value="<?= $escape($variant['maklun_price'] ?? '') ?>" placeholder="Ikuti produk" min="0" max="9999999999999.99" step="0.01"></td>
+                                        <td>
+                                            <?php if ($data['variantFailureReady']): ?>
+                                                <input type="number" class="form-control" name="variant_failure_prices[<?= (int)$variant['id'] ?>]" value="<?= $escape($variant['failed_price'] ?? '') ?>" placeholder="Ikuti produk" min="0" max="9999999999999.99" step="0.01">
+                                            <?php else: ?>
+                                                Belum tersedia
+                                            <?php endif; ?>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
                             </table>
                         </div>
                     <?php endif; ?>
-                    <button type="submit" class="btn-primary-custom">Simpan Tarif Maklun</button>
+                    <button type="submit" class="btn-primary-custom">Simpan Harga</button>
                 </form>
             </div>
         <?php elseif (!$creating): ?>
-            <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun.</div>
+            <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun dan harga kegagalan.</div>
         <?php endif; ?>
         <details class="filter-card" <?= $creating ? 'open' : '' ?>>
             <summary><?= $creating ? 'Tambah Produk Global' : 'Kelola Data Produk Global' ?></summary>
@@ -169,15 +189,15 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     <form method="post" action="<?= $escape($action) ?>">
                         <?php $hidden(); ?>
                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link">
-                        <p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= format_rupiah($global['maklun_price']) ?> / <?= $escape($global['unit_type']) ?>).</p>
+                        <p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= $escape($global['unit_type']) ?>).</p>
                         <?php if ($data['localVariants']): ?>
                             <div class="table-scroll mb-3"><table class="table-modern">
-                                <thead><tr><th>Varian lokal</th><th>Tarif yang digunakan</th></tr></thead>
+                                <thead><tr><th>Varian lokal</th><th>Varian global</th></tr></thead>
                                 <tbody>
                                 <?php foreach ($data['localVariants'] as $localVariant): ?>
                                     <tr><td><?= $escape(GlobalProductController::label($localVariant['options_json'])) ?></td><td><select class="form-control" name="variant_links[<?= (int)$localVariant['id'] ?>]">
                                         <option value="">Ikuti harga produk global</option>
-                                        <?php foreach ($data['variants'] as $variant): ?><option value="<?= (int)$variant['id'] ?>" <?= (int)$variant['id'] === (int)$localVariant['global_variant_id'] ? 'selected' : '' ?>><?= $escape(GlobalProductController::label($variant['options_json'])) ?> - <?= $variant['maklun_price'] === null ? 'Ikuti produk' : format_rupiah($variant['maklun_price']) ?></option><?php endforeach; ?>
+                                        <?php foreach ($data['variants'] as $variant): ?><option value="<?= (int)$variant['id'] ?>" <?= (int)$variant['id'] === (int)$localVariant['global_variant_id'] ? 'selected' : '' ?>><?= $escape(GlobalProductController::label($variant['options_json'])) ?></option><?php endforeach; ?>
                                     </select></td></tr>
                                 <?php endforeach; ?>
                                 </tbody>

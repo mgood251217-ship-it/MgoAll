@@ -3,6 +3,7 @@ require_once __DIR__ . '/../functions/productStock.php';
 require_once __DIR__ . '/../models/Failure.php';
 require_once __DIR__ . '/FailureReasonController.php';
 require_once __DIR__ . '/../models/Product.php';
+require_once __DIR__ . '/../models/GlobalProduct.php';
 require_once __DIR__ . '/../controllers/OrderController.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
@@ -13,6 +14,7 @@ class FailureController {
     private $orderController;
     private $failureModel;
     private $failureReasons;
+    private $globalProducts;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
@@ -20,6 +22,7 @@ class FailureController {
         $this->failureReasons = new FailureReasonController($koneksi);
         $this->orderController = new OrderController($koneksi);
         $this->productModel = new Product($koneksi);
+        $this->globalProducts = new GlobalProduct($koneksi);
     }
 
     public function index() {
@@ -43,6 +46,8 @@ class FailureController {
         $items = $this->failureReasons->attach($items);
         $productIds = array_values(array_unique(array_filter(array_column($items, 'product_id'))));
         $products = $this->getProducts($productIds, $store_id);
+        $variantIds = array_values(array_unique(array_filter(array_column($items, 'product_variant_id'))));
+        $variants = array_column($this->globalProducts->failureVariants($variantIds, $store_id), null, 'id');
         $finishingIds = [];
         foreach ($items as $item) {
             $finishingIds = array_merge($finishingIds, ProductLaserConversionController::finishingIds($item['finishing'] ?? ''));
@@ -59,6 +64,15 @@ class FailureController {
                 }
             }
             $product = $products[$item['product_id']] ?? null;
+            $variantId = (int)($item['product_variant_id'] ?? 0);
+            $variant = $variants[$variantId] ?? null;
+            if ($variant && (int)$variant['product_id'] !== (int)$item['product_id']) $variant = null;
+            if ($product && $variant && isset($variant['failed_price'])) $product['failed_price'] = $variant['failed_price'];
+            $item['variant'] = $variantId ? [
+                'id' => $variantId,
+                'label' => $variant ? implode(' / ', array_values(json_decode($variant['options_json'], true, 512, JSON_THROW_ON_ERROR)))
+                    : 'Varian tidak tersedia (#' . $variantId . ')'
+            ] : null;
             $item['finishing_names_str'] = $finishingNames ? implode(', ', $finishingNames) : '-';
             $item['formatted_date'] = date('d M Y', strtotime($item['date']));
             $item['total_loss'] = $product
@@ -88,6 +102,14 @@ class FailureController {
             $product = $this->lockProduct($data['product_id'], $store_id);
             if (!$product) {
                 throw new InvalidArgumentException('Produk tidak ditemukan di toko ini.');
+            }
+            if ($data['product_variant_id']) {
+                if (!$this->failureModel->hasVariantColumn()) throw new InvalidArgumentException('Jalankan SQL global_variant_failure_prices.sql sebelum menyimpan kegagalan dengan varian.');
+                $variant = $this->globalProducts->failureVariants([$data['product_variant_id']], $store_id)[0] ?? null;
+                if (!$variant || (int)$variant['product_id'] !== $data['product_id']) {
+                    throw new InvalidArgumentException('Varian tidak sesuai dengan produk dan toko ini.');
+                }
+                if (isset($variant['failed_price'])) $product['failed_price'] = $variant['failed_price'];
             }
             $item = $this->prepareFailureItem($product, $data, $store_id);
             $data['size'] = $item['size'];
@@ -214,6 +236,10 @@ class FailureController {
         foreach (['judul', 'nomorator', 'customer_name', 'loss_burden', 'info', 'failure_cause_other'] as $field) {
             $data[$field] = trim((string)$this->requestValue($request, $field, ''));
         }
+        $variantId = $this->requestValue($request, 'product_variant_id', 0);
+        $variantId = $variantId === '' || $variantId === null ? 0 : $variantId;
+        $data['product_variant_id'] = filter_var($variantId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]);
+        if (is_bool($variantId) || $data['product_variant_id'] === false) throw new InvalidArgumentException('Varian produk tidak valid.');
         $data['size'] = trim((string)$this->requestValue($request, 'size', '-'));
         $data['finishing_str'] = trim((string)$this->requestValue($request, 'finishing', '-'));
         foreach (['panjang', 'lebar', 'kiloan', 'waktu'] as $field) {
@@ -250,7 +276,16 @@ class FailureController {
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        return array_column($rows, null, 'product_id');
+        return array_column($this->applyGlobalFailurePrices($rows, $store_id), null, 'product_id');
+    }
+
+    private function applyGlobalFailurePrices($products, $store) {
+        $prices = array_column($this->globalProducts->pricesForProducts(array_column($products, 'product_id'), $store), null, 'product_id');
+        foreach ($products as &$product) {
+            if (isset($prices[$product['product_id']])) $product['failed_price'] = $prices[$product['product_id']]['failed_price'];
+        }
+        unset($product);
+        return $products;
     }
 
     private function getFinishings($ids, $store_id, $lock = false) {
@@ -283,7 +318,7 @@ class FailureController {
         $product = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        return $product;
+        return $product ? $this->applyGlobalFailurePrices([$product], $store_id)[0] : null;
     }
 
     private function prepareFailureItem($product, $data, $store_id) {
