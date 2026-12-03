@@ -14,6 +14,10 @@ $administratorAccess = new AdministratorAccessController($koneksi);
 $administratorAccess->enforce($action, $_POST);
 
 switch ($action) {
+    case 'save_global_product':
+        require_once __DIR__ . '/../controllers/GlobalProductController.php';
+        (new GlobalProductController($koneksi))->save();
+        break;
     case 'save_administrator_access':
         $administratorAccess->save();
         break;

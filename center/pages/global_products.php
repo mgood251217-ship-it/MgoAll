@@ -1,0 +1,210 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) session_start();
+$base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+$base = $base !== '' ? '/' . $base : '';
+if (empty($_SESSION['admin_logged_in'])) { header('Location: ' . $base . '/login'); exit; }
+require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../controllers/GlobalProductController.php';
+$controller = new GlobalProductController($koneksi);
+if (!$controller->canView()) {
+    http_response_code(403);
+    echo '<div class="alert alert-danger">Halaman ini hanya untuk akun dengan akses ALL.</div>';
+    return;
+}
+$escape = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };
+try { $data = $controller->getData(); }
+catch (Throwable $e) {
+    http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
+    error_log('Global product page: ' . $e->getMessage());
+    echo '<div class="alert alert-danger">' . $escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Produk global belum dapat dimuat. Periksa kelengkapan file dan skema database.') . '</div>';
+    return;
+}
+$_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(random_bytes(32));
+$csrf = $escape($_SESSION['global_product_csrf']);
+$path = $base . '/global-products';
+$action = $base . '/action?action=save_global_product';
+$global = $data['selected'];
+$filters = [
+    'tab' => $data['tab'], 'global_category' => $data['category'], 'global_id' => $data['globalId'],
+    'store_id' => $data['store'], 'local_category' => $data['localCategory'], 'product_id' => $data['product']
+];
+$url = function ($changes = []) use ($path, $filters, $escape) {
+    return $escape($path . '?' . http_build_query(array_merge($filters, $changes)));
+};
+$hidden = function ($except = []) use ($filters, $escape) {
+    foreach ($filters as $name => $value) {
+        if (!in_array($name, $except, true)) echo '<input type="hidden" name="' . $name . '" value="' . $escape($value) . '">';
+    }
+};
+$creating = !$global && ($_GET['create'] ?? '') === '1';
+$connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', 'missing' => 'Master tidak tersedia'];
+?>
+<div class="page-header"><h2>Produk Global</h2></div>
+<?php foreach (['success', 'error'] as $type): ?>
+    <?php if (!empty($_SESSION['global_product_' . $type])): ?>
+        <div class="alert alert-<?= $type === 'error' ? 'danger' : 'success' ?>"><?= $escape($_SESSION['global_product_' . $type]) ?></div>
+        <?php unset($_SESSION['global_product_' . $type]); ?>
+    <?php endif; ?>
+<?php endforeach; ?>
+<?php if (!$data['ready']): ?>
+    <div class="filter-card">Skema Produk Global belum tersedia. Jalankan SQL persiapan Produk Global terlebih dahulu.</div>
+<?php else: ?>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a class="<?= $data['tab'] === 'prices' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'prices']) ?>">Tarif Maklun</a>
+        <a class="<?= $data['tab'] === 'links' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'links']) ?>">Hubungkan Produk Lokal</a>
+    </div>
+    <div class="filter-card">
+        <form method="get" action="<?= $escape($path) ?>" class="filter-form">
+            <?php $hidden(['global_category', 'global_id']); ?>
+            <div class="form-group">
+                <label for="globalCategoryFilter">Kategori</label>
+                <select name="global_category" id="globalCategoryFilter" class="form-control" onchange="this.form.elements.global_id.value='0';this.form.submit()">
+                    <?php foreach ($data['categories'] as $category): ?>
+                        <option value="<?= $escape($category) ?>" <?= $category === $data['category'] ? 'selected' : '' ?>><?= $escape($category ?: 'Tanpa Kategori') ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="form-group" style="flex:1">
+                <label for="globalProduct"><?= $data['tab'] === 'links' ? 'Produk global tujuan' : 'Produk global' ?></label>
+                <select name="global_id" id="globalProduct" class="form-control" onchange="this.form.submit()">
+                    <option value="0">Pilih produk</option>
+                    <?php foreach ($data['globalOptions'] as $row): ?>
+                        <option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === $data['globalId'] ? 'selected' : '' ?>><?= $escape($row['name'] . ' (' . $row['unit_type'] . ')') ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        </form>
+    </div>
+
+    <?php if ($data['tab'] === 'prices'): ?>
+        <?php if ($global): ?>
+            <div class="filter-card">
+                <h3><?= $escape($global['name']) ?></h3>
+                <p><?= $escape(($global['category'] ?: 'Tanpa Kategori') . ' / ' . $global['unit_type']) ?></p>
+                <form method="post" action="<?= $escape($action) ?>">
+                    <?php $hidden(); ?>
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>">
+                    <input type="hidden" name="command" value="prices">
+                    <div class="form-group mb-3">
+                        <label for="globalPrice">Harga maklun per <?= $escape($global['unit_type']) ?></label>
+                        <input id="globalPrice" type="number" name="maklun_price" class="form-control" value="<?= $escape($global['maklun_price']) ?>" min="0" max="9999999999999.99" step="0.01" required>
+                    </div>
+                    <?php if ($data['variants']): ?>
+                        <p>Tarif varian yang kosong mengikuti tarif produk.</p>
+                        <div class="table-scroll mb-3">
+                            <table class="table-modern">
+                                <thead><tr><th>Varian</th><th>Tarif khusus (opsional)</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($data['variants'] as $variant): ?>
+                                    <tr>
+                                        <td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
+                                        <td><input type="number" class="form-control" name="variant_prices[<?= (int)$variant['id'] ?>]" value="<?= $escape($variant['maklun_price'] ?? '') ?>" placeholder="Ikuti produk" min="0" max="9999999999999.99" step="0.01"></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                    <button type="submit" class="btn-primary-custom">Simpan Tarif Maklun</button>
+                </form>
+            </div>
+        <?php elseif (!$creating): ?>
+            <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun.</div>
+        <?php endif; ?>
+        <details class="filter-card" <?= $creating ? 'open' : '' ?>>
+            <summary><?= $creating ? 'Tambah Produk Global' : 'Kelola Data Produk Global' ?></summary>
+            <p class="mt-3">Bagian ini untuk mengubah identitas master atau menambah produk global.</p>
+            <?php if ($global || $creating): ?>
+                <form method="post" action="<?= $escape($action) ?>">
+                    <?php $hidden(); ?>
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="save">
+                    <div class="filter-form mb-3">
+                        <div class="form-group" style="flex:2"><label for="globalName">Nama produk</label><input id="globalName" name="name" class="form-control" value="<?= $escape($global['name'] ?? '') ?>" maxlength="255" required></div>
+                        <div class="form-group"><label for="globalCategory">Kategori</label><input id="globalCategory" name="category" class="form-control" value="<?= $escape($global['category'] ?? $data['category']) ?>" maxlength="255"></div>
+                        <div class="form-group"><label for="globalUnit">Satuan</label><input id="globalUnit" name="unit_type" class="form-control" value="<?= $escape($global['unit_type'] ?? 'PCS') ?>" maxlength="10" required list="globalUnits"><datalist id="globalUnits"><option value="PCS"><option value="M"><option value="CM"><option value="KG"><option value="MENIT"></datalist></div>
+                    </div>
+                    <div class="form-group mb-3"><label for="globalVariantName">Tambah pilihan varian (opsional)</label><input id="globalVariantName" name="variant_name" class="form-control" maxlength="240" placeholder="Contoh: PREMIUM ATASAN"></div>
+                    <button class="btn-secondary-custom" type="submit">Simpan Data Produk</button>
+                </form>
+            <?php endif; ?>
+            <?php if (!$creating): ?><a class="btn-secondary-custom mt-3" href="<?= $url(['global_id' => 0, 'create' => 1]) ?>">Tambah Produk Global</a><?php endif; ?>
+        </details>
+    <?php else: ?>
+        <div class="filter-card">
+            <form method="get" action="<?= $escape($path) ?>" class="filter-form">
+                <?php $hidden(['store_id', 'local_category', 'product_id']); ?>
+                <div class="form-group">
+                    <label for="globalStore">Toko</label>
+                    <select id="globalStore" class="form-control" name="store_id" onchange="this.form.elements.local_category.selectedIndex=0;this.form.elements.product_id.value='0';this.form.submit()">
+                        <?php foreach ($data['stores'] as $store): ?><option value="<?= (int)$store['store_id'] ?>" <?= (int)$store['store_id'] === $data['store'] ? 'selected' : '' ?>><?= $escape($store['name']) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="localCategory">Kategori lokal</label>
+                    <select name="local_category" id="localCategory" class="form-control" onchange="this.form.elements.product_id.value='0';this.form.submit()">
+                        <?php foreach ($data['localCategories'] as $category): ?><option value="<?= $escape($category) ?>" <?= $category === $data['localCategory'] ? 'selected' : '' ?>><?= $escape($category ?: 'Tanpa Kategori') ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1">
+                    <label for="localProduct">Produk lokal</label>
+                    <select id="localProduct" class="form-control" name="product_id" onchange="this.form.submit()">
+                        <option value="0">Pilih produk lokal</option>
+                        <?php foreach ($data['localOptions'] as $product): ?>
+                            <option value="<?= (int)$product['product_id'] ?>" <?= (int)$product['product_id'] === $data['product'] ? 'selected' : '' ?>>
+                                <?= $escape($product['name'] . ' (' . $product['unit_type'] . ') - ' . $connectionLabels[$product['global_status']] . ($product['global_name'] !== null ? ': ' . $product['global_name'] : '')) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </form>
+            <p class="mt-3"><?= $data['linkedCount'] ?> dari <?= $data['productCount'] ?> produk toko ini sudah terhubung ke master global.</p>
+            <p><?= $data['productCount'] - $data['linkedCount'] ?> produk masih perlu dihubungkan.</p>
+            <?php if ($data['local']): ?>
+                <?php $currentGlobal = $data['local']['global_name']; ?>
+                <p class="mt-3">
+                    Status: <strong style="color:var(<?= $currentGlobal !== null ? '--color-success' : '--color-warning' ?>)"><?= $connectionLabels[$data['local']['global_status']] ?></strong>
+                    <?php if ($currentGlobal !== null): ?><br>Produk global: <strong><?= $escape($currentGlobal) ?></strong><?php endif; ?>
+                </p>
+                <?php if ($global): ?>
+                    <form method="post" action="<?= $escape($action) ?>">
+                        <?php $hidden(); ?>
+                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link">
+                        <p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= format_rupiah($global['maklun_price']) ?> / <?= $escape($global['unit_type']) ?>).</p>
+                        <?php if ($data['localVariants']): ?>
+                            <div class="table-scroll mb-3"><table class="table-modern">
+                                <thead><tr><th>Varian lokal</th><th>Tarif yang digunakan</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($data['localVariants'] as $localVariant): ?>
+                                    <tr><td><?= $escape(GlobalProductController::label($localVariant['options_json'])) ?></td><td><select class="form-control" name="variant_links[<?= (int)$localVariant['id'] ?>]">
+                                        <option value="">Ikuti harga produk global</option>
+                                        <?php foreach ($data['variants'] as $variant): ?><option value="<?= (int)$variant['id'] ?>" <?= (int)$variant['id'] === (int)$localVariant['global_variant_id'] ? 'selected' : '' ?>><?= $escape(GlobalProductController::label($variant['options_json'])) ?> - <?= $variant['maklun_price'] === null ? 'Ikuti produk' : format_rupiah($variant['maklun_price']) ?></option><?php endforeach; ?>
+                                    </select></td></tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table></div>
+                        <?php endif; ?>
+                        <button class="btn-primary-custom" type="submit">Simpan Hubungan</button>
+                    </form>
+                <?php else: ?><p>Pilih produk global tujuan di atas.</p><?php endif; ?>
+                <?php if ($currentGlobal !== null): ?>
+                    <form method="post" action="<?= $escape($action) ?>" class="mt-3">
+                        <?php $hidden(['global_id']); ?>
+                        <input type="hidden" name="global_id" value="0"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link">
+                        <button class="btn-secondary-custom" type="submit">Lepaskan Hubungan</button>
+                    </form>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+        <?php if ($data['store']): ?>
+            <details class="filter-card">
+                <summary>Hubungkan Otomatis untuk Toko Ini</summary>
+                <form method="post" action="<?= $escape($action) ?>" class="mt-3">
+                    <?php $hidden(); ?>
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="match">
+                    <p>Produk yang belum terhubung dicocokkan berdasarkan nama, kategori, dan satuan. Varian yang sama ikut dihubungkan.</p>
+                    <button class="btn-secondary-custom" type="submit">Hubungkan Nama yang Sama</button>
+                </form>
+            </details>
+        <?php endif; ?>
+    <?php endif; ?>
+<?php endif; ?>

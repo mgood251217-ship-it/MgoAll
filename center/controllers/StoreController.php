@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../admin/functions/productStock.php';
 require_once __DIR__ . '/../../admin/controllers/ProductVariantController.php';
 require_once __DIR__ . '/../../admin/controllers/ProductBundleController.php';
 require_once __DIR__ . '/../../admin/models/ProductFinishing.php';
+require_once __DIR__ . '/../../admin/models/GlobalProduct.php';
 class StoreController {
     private $koneksi;
 
@@ -212,6 +213,7 @@ class StoreController {
                 foreach ($combined as $component) $this->insertCatalogSetting('product_variant_components', $component);
             }
         }
+        (new GlobalProduct($this->koneksi))->copyLinks($productMap, $variantMap);
         $bundleModel = new ProductBundleController($this->koneksi);
         foreach ($bundleModel->getByStore($sourceId) as $bundle) {
             $sourceProduct = (int)$bundle['product_id'];
