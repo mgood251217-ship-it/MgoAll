@@ -193,12 +193,26 @@ class Order {
         return $success;
     }
 
-    public function updateMaklun($data){
-        $stmt = $this->koneksi->prepare("UPDATE order_items SET maklun = ? WHERE order_item_id = ?");
-        $stmt->bind_param("ii", $data->store_id_maklun, $data->order_item_id);
+    public function updateMaklun($data) {
+        $where = ' WHERE order_item_id = ? AND order_id = ? AND store_id = ?
+            AND EXISTS (SELECT 1 FROM orders o WHERE o.order_id = order_items.order_id AND o.store_id = order_items.store_id)
+            AND (? = 0 OR EXISTS (SELECT 1 FROM stores s WHERE s.store_id = ?))';
+        $stmt = $this->koneksi->prepare('UPDATE order_items SET maklun = ?' . $where);
+        $stmt->bind_param('iiiiii', $data->store_id_maklun, $data->order_item_id, $data->order_id, $data->store_id, $data->store_id_maklun, $data->store_id_maklun);
         $success = $stmt->execute();
+        $changed = $stmt->affected_rows > 0;
         $stmt->close();
-        return $success;
+        if (!$success || $changed) {
+            return $success;
+        }
+
+        // Menyimpan tujuan yang sama tetap berhasil jika seluruh referensinya masih valid.
+        $stmt = $this->koneksi->prepare('SELECT order_item_id FROM order_items' . $where . ' AND maklun = ?');
+        $stmt->bind_param('iiiiii', $data->order_item_id, $data->order_id, $data->store_id, $data->store_id_maklun, $data->store_id_maklun, $data->store_id_maklun);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $exists;
     }
 
     public function getOrderItemsWithDetails($order_id) {
