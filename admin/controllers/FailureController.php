@@ -310,7 +310,7 @@ class FailureController {
         $stmt->close();
 
         $prices=array_column($this->globalFinishings->pricesForFinishings(array_column($rows,'finishing_id'),$store_id),null,'finishing_id');
-        foreach ($rows as &$row) if (isset($prices[$row['finishing_id']])) $row['failed_price']=$prices[$row['finishing_id']]['failed_price'];
+        foreach ($rows as &$row) $row['failed_price'] = $prices[$row['finishing_id']]['failed_price'] ?? 0;
         unset($row);
         return array_column($rows, null, 'finishing_id');
     }

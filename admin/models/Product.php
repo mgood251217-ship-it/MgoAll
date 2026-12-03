@@ -17,8 +17,8 @@ class Product{
     }
 
     public function createFinishing ($data) {
-        $stmt = $this->koneksi->prepare("INSERT INTO finishings (store_id, category_id, name, price, unit_type, reasonable_price, failed_price) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("iisssss", $data->store_id, $data->category_id, $data->name, $data->price, $data->unit, $data->reasonable_price, $data->failed_price);
+        $stmt = $this->koneksi->prepare("INSERT INTO finishings (store_id, category_id, name, price, unit_type) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("iisss", $data->store_id, $data->category_id, $data->name, $data->price, $data->unit);
         $success = $stmt->execute();
         if ($success) saveStockTracking($this->koneksi, 'finishings', (int)($this->koneksi->insert_id), (array)$data);
         $stmt->close();
@@ -35,8 +35,8 @@ class Product{
     }
 
     public function updateFinishing ($data) {
-        $stmt = $this->koneksi->prepare("UPDATE finishings SET category_id = ?, name = ?, price = ?, unit_type = ?, reasonable_price = ?, failed_price = ? WHERE finishing_id = ? LIMIT 1");
-        $stmt->bind_param("isssssi", $data->category_id, $data->name, $data->price, $data->unit, $data->reasonable_price, $data->failed_price, $data->finishing_id);
+        $stmt = $this->koneksi->prepare("UPDATE finishings SET category_id = ?, name = ?, price = ?, unit_type = ? WHERE finishing_id = ? LIMIT 1");
+        $stmt->bind_param("isssi", $data->category_id, $data->name, $data->price, $data->unit, $data->finishing_id);
         $success = $stmt->execute();
         if ($success) saveStockTracking($this->koneksi, 'finishings', (int)($data->finishing_id), (array)$data);
         $stmt->close();

@@ -104,7 +104,6 @@ class StoreController {
             $productMap = $finishingMap = [];
             foreach (['products', 'finishings'] as $table) {
                 $columns = ['category_id', 'unit_type', 'name', 'price', 'store_id', 'stock'];
-                if ($table === 'finishings') array_push($columns, 'reasonable_price', 'failed_price');
                 foreach ($source[$table] as $row) {
                     $oldId = $row['category_id'];
                     if ($oldId !== null && !isset($categoryMap[$oldId])) {
