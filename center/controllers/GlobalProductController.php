@@ -43,6 +43,8 @@ class GlobalProductController {
         $ready = $this->model->isAvailable();
         $failureReady = $this->model->hasFailurePrices();
         $variantFailureReady = $this->model->hasVariantFailurePrices();
+        $stockTrackingReady = hasStockTracking($this->db, 'products');
+        $globalStockTrackingReady = $this->model->hasStockTracking();
         $globals = $globalOptions = $categories = $variants = $stores = [];
         $products = $localOptions = $localCategories = $localVariants = [];
         $selected = $local = null;
@@ -94,7 +96,8 @@ class GlobalProductController {
             return isset($globalIds[(int)$row['global_product_id']]);
         }));
         $productCount = count($products);
-        return compact('linkedCount', 'productCount', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
+        $linkedSummary = $globalId ? $this->model->linkedSummary($globalId) : ['products' => 0, 'stores' => 0];
+        return compact('linkedCount', 'productCount', 'linkedSummary', 'stockTrackingReady', 'globalStockTrackingReady', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
             'products', 'localOptions', 'localCategories', 'localCategory', 'localVariants', 'selected', 'local', 'globalId', 'store', 'product', 'tab');
     }
 
@@ -153,6 +156,36 @@ class GlobalProductController {
         foreach ($reasons as $key => $label) if ($counts[$key]) $skipped[] = $label . ': ' . $counts[$key];
         if ($skipped) $message .= ' Dilewati - ' . implode('; ', $skipped) . '.';
         return $message;
+    }
+
+    private function applyToLinkedProducts($globalId, $fields, $name, $category, $unit, $trackStock) {
+        $values = [];
+        if (in_array('name', $fields, true)) $values['name'] = $name;
+        if (in_array('unit_type', $fields, true)) $values['unit_type'] = $unit;
+        if (in_array('price', $fields, true)) {
+            if (!isset($_POST['linked_price']) || !is_scalar($_POST['linked_price']) || trim((string)$_POST['linked_price']) === '') throw new InvalidArgumentException('Isi harga jual untuk produk terhubung.');
+            $values['price'] = $this->price($_POST['linked_price']);
+        }
+        if (in_array('track_stock', $fields, true)) {
+            if (!hasStockTracking($this->db, 'products')) throw new InvalidArgumentException('Pengaturan kelola stok belum tersedia pada database.');
+            if (!$this->model->hasStockTracking()) throw new InvalidArgumentException('Jalankan SQL global_product_stock.sql terlebih dahulu.');
+            $values['track_stock'] = $trackStock;
+        }
+        $linked = $this->model->linkedProducts($globalId);
+        $stores = array_unique(array_column($linked, 'store_id'));
+        $this->model->updateLinkedProducts($globalId, $values);
+        if (in_array('category', $fields, true)) {
+            foreach ($stores as $store) {
+                $categoryId = null;
+                if ($category !== '') {
+                    $matches = array_values(array_filter($this->model->categoriesForStore($store), function ($row) use ($category) { return self::text($row['name']) === $category; }));
+                    if (count($matches) > 1) throw new InvalidArgumentException('Ada kategori bernama sama di toko #' . $store . '. Rapikan kategori terlebih dahulu.');
+                    $categoryId = $matches ? $matches[0]['category_id'] : $this->model->createCategory($store, $category);
+                }
+                $this->model->updateLinkedCategory($globalId, $store, $categoryId);
+            }
+        }
+        return count($linked) . ' produk di ' . count($stores) . ' cabang ikut diperbarui.';
     }
 
     public function getLinkOptions() {
@@ -228,13 +261,25 @@ class GlobalProductController {
                 if (!is_string($name) || !is_string($category) || !is_string($unit)) throw new InvalidArgumentException('Data produk tidak valid.');
                 $name = self::text($name); $category = self::text($category); $unit = self::unit($unit);
                 if ($name === '' || strlen($name) > 255 || strlen($category) > 255 || !preg_match('/^[A-Z0-9]{1,10}$/D', $unit)) throw new InvalidArgumentException('Isi nama, kategori, dan satuan dengan benar.');
-                if ($globalId && $this->model->hasDifferentUnit($globalId, $unit)) throw new InvalidArgumentException('Satuan tidak sesuai dengan produk lokal yang terhubung.');
+                $scope = $_POST['save_scope'] ?? 'global';
+                if (!in_array($scope, ['global', 'linked'], true)) throw new InvalidArgumentException('Pilihan penerapan tidak valid.');
+                $fields = $scope === 'linked' ? ($_POST['linked_fields'] ?? []) : [];
+                $allowed = ['name', 'category', 'unit_type', 'price', 'track_stock'];
+                if (!is_array($fields) || array_filter($fields, function ($field) use ($allowed) { return !is_string($field) || !in_array($field, $allowed, true); })) throw new InvalidArgumentException('Pilihan kolom produk tidak valid.');
+                if ($scope === 'linked' && (!$globalId || !$fields)) throw new InvalidArgumentException('Pilih minimal satu kolom untuk produk terhubung.');
+                if (in_array('unit_type', $fields, true) && !in_array($unit, ['PCS', 'M', 'CM', 'KG', 'MENIT'], true)) throw new InvalidArgumentException('Satuan produk tidak valid.');
+                $trackStock = $globals[$globalId]['track_stock'] ?? null;
+                if (array_key_exists('track_stock', $_POST)) {
+                    if (!$this->model->hasStockTracking()) throw new InvalidArgumentException('Jalankan SQL global_product_stock.sql terlebih dahulu.');
+                    if (!in_array($_POST['track_stock'], ['0', '1'], true)) throw new InvalidArgumentException('Pilihan kelola stok tidak valid.');
+                    $trackStock = (int)$_POST['track_stock'];
+                }
                 $price = $this->price($_POST['maklun_price'] ?? ($globals[$globalId]['maklun_price'] ?? '0'));
                 $prices = $_POST['variant_prices'] ?? [];
                 if (!is_array($prices)) throw new InvalidArgumentException('Harga varian tidak valid.');
                 $variants = array_column($globalId ? $this->model->variants($globalId) : [], null, 'id');
                 foreach ($prices as $id => $value) if (!isset($variants[$id])) throw new InvalidArgumentException('Varian tidak sesuai dengan produk global.');
-                $globalId = $this->model->save($globalId, $name, $category, $unit, $price);
+                $globalId = $this->model->save($globalId, $name, $category, $unit, $price, $trackStock);
                 foreach ($prices as $id => $value) $this->model->saveVariantPrice($id, $globalId, $this->price($value, true));
                 $variantName = $_POST['variant_name'] ?? '';
                 if (!is_string($variantName) || strlen($variantName) > 240) throw new InvalidArgumentException('Nama varian terlalu panjang.');
@@ -243,7 +288,8 @@ class GlobalProductController {
                     $key = hash('sha256', self::variantKey($json));
                     $this->model->addVariant($globalId, $json, $key);
                 }
-                $message = 'Produk global dan tarif maklun berhasil disimpan.';
+                $message = 'Data produk global berhasil disimpan.';
+                if ($scope === 'linked') $message .= ' ' . $this->applyToLinkedProducts($globalId, $fields, $name, $category, $unit, $trackStock);
             } else {
                 if (!in_array($store, array_map('intval', array_column($this->model->stores(), 'store_id')), true)) throw new InvalidArgumentException('Toko tidak ditemukan.');
                 if ($command === 'match') {
@@ -280,7 +326,12 @@ class GlobalProductController {
         }
         if ($saved) {
             try {
-                foreach (array_unique($cacheStores) as $id) updateStoreCache($id, ['products', 'failures']);
+                $modules = ['products', 'failures'];
+                if ($command === 'save' && ($scope ?? '') === 'linked') {
+                    $modules[] = 'orders';
+                    if (in_array('category', $fields, true)) $modules[] = 'categories';
+                }
+                foreach (array_unique($cacheStores) as $id) updateStoreCache($id, $modules);
             } catch (Throwable $e) {
                 error_log('Global product cache: ' . $e->getMessage());
                 $_SESSION['global_product_error'] = 'Data tersimpan, tetapi cache belum diperbarui. Gunakan Update Cache di halaman Produk.';

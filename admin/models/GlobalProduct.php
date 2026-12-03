@@ -5,6 +5,7 @@ class GlobalProduct {
     private $ready;
     private $failurePricesReady;
     private $variantFailurePricesReady;
+    private $stockTrackingReady;
 
     public function __construct($db) { $this->db = $db; }
 
@@ -19,6 +20,16 @@ class GlobalProduct {
             $this->ready = (int)$row['tables_ready'] === 2 && (int)$row['columns_ready'] === 2;
         }
         return $this->ready;
+    }
+
+    public function hasStockTracking() {
+        if (!$this->isAvailable()) return false;
+        if ($this->stockTrackingReady === null) {
+            $row = $this->db->query("SELECT COUNT(*) AS total FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'global_products' AND COLUMN_NAME = 'track_stock'")->fetch_assoc();
+            $this->stockTrackingReady = (int)$row['total'] === 1;
+        }
+        return $this->stockTrackingReady;
     }
 
     public function hasFailurePrices() {
@@ -122,14 +133,45 @@ class GlobalProduct {
             WHERE store_id = ? AND (? = 0 OR product_id = ?) ORDER BY id' . ($lock ? ' FOR UPDATE' : ''), [$store, $product, $product]);
     }
 
-    public function save($id, $name, $category, $unit, $price) {
+    public function save($id, $name, $category, $unit, $price, $trackStock = null) {
         if ($id) {
             $this->query('UPDATE global_products SET name = ?, category = ?, unit_type = ?, maklun_price = ? WHERE id = ?', [$name, $category, $unit, $price, $id]);
         } else {
             $this->query('INSERT INTO global_products (name, category, unit_type, maklun_price) VALUES (?, ?, ?, ?)', [$name, $category, $unit, $price]);
             $id = (int)$this->db->insert_id;
         }
+        if ($trackStock !== null) $this->query('UPDATE global_products SET track_stock = ? WHERE id = ?', [$trackStock, $id]);
         return $id;
+    }
+
+    public function linkedSummary($id) {
+        return $this->query('SELECT COUNT(*) AS products, COUNT(DISTINCT store_id) AS stores FROM products WHERE global_product_id = ?', [$id])[0];
+    }
+
+    public function linkedProducts($id) {
+        return $this->query('SELECT product_id, store_id FROM products WHERE global_product_id = ? ORDER BY store_id, product_id FOR UPDATE', [$id]);
+    }
+
+    public function updateLinkedProducts($id, $values) {
+        if (!$values) return;
+        $allowed = ['name', 'unit_type', 'price', 'track_stock'];
+        if (array_diff(array_keys($values), $allowed)) throw new InvalidArgumentException('Kolom produk tidak valid.');
+        $columns = array_map(function ($column) { return '`' . $column . '` = ?'; }, array_keys($values));
+        $this->query('UPDATE products SET ' . implode(', ', $columns) . ' WHERE global_product_id = ?', array_merge(array_values($values), [$id]));
+    }
+
+    public function categoriesForStore($store) {
+        $this->query('SELECT store_id FROM stores WHERE store_id = ? FOR UPDATE', [$store]);
+        return $this->query('SELECT category_id, name FROM categories WHERE store_id = ? ORDER BY category_id FOR UPDATE', [$store]);
+    }
+
+    public function createCategory($store, $name) {
+        $this->query('INSERT INTO categories (name, store_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW())', [$name, $store]);
+        return (int)$this->db->insert_id;
+    }
+
+    public function updateLinkedCategory($id, $store, $category) {
+        $this->query('UPDATE products SET category_id = ? WHERE global_product_id = ? AND store_id = ?', [$category, $id, $store]);
     }
 
     public function savePrice($id, $price) {
@@ -154,12 +196,6 @@ class GlobalProduct {
 
     public function linkVariant($store, $product, $variant, $global) {
         $this->query('UPDATE product_variants SET global_variant_id = ? WHERE id = ? AND product_id = ? AND store_id = ?', [$global, $variant, $product, $store]);
-    }
-
-    public function hasDifferentUnit($product, $unit) {
-        $rows = $this->query("SELECT 1 FROM products WHERE global_product_id = ? AND
-            CASE UPPER(TRIM(unit_type)) WHEN 'M2' THEN 'M' WHEN 'CM2' THEN 'CM' WHEN '~' THEN 'PCS' ELSE UPPER(TRIM(unit_type)) END <> ? LIMIT 1", [$product, $unit]);
-        return (bool)$rows;
     }
 
     public function copyLinks($products, $variants = []) {

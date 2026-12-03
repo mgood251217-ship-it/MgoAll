@@ -143,7 +143,37 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                         <div class="form-group"><label for="globalCategory">Kategori</label><input id="globalCategory" name="category" class="form-control" value="<?= $escape($global['category'] ?? $data['category']) ?>" maxlength="255"></div>
                         <div class="form-group"><label for="globalUnit">Satuan</label><input id="globalUnit" name="unit_type" class="form-control" value="<?= $escape($global['unit_type'] ?? 'PCS') ?>" maxlength="10" required list="globalUnits"><datalist id="globalUnits"><option value="PCS"><option value="M"><option value="CM"><option value="KG"><option value="MENIT"></datalist></div>
                     </div>
+                    <div class="form-group mb-3">
+                        <label for="globalTrackStock">Kelola stok</label>
+                        <select id="globalTrackStock" name="track_stock" class="form-control" required <?= !$data['globalStockTrackingReady'] ? 'disabled' : '' ?>>
+                            <option value="1" <?= (int)($global['track_stock'] ?? 1) === 1 ? 'selected' : '' ?>>Stok terbatas</option>
+                            <option value="0" <?= (int)($global['track_stock'] ?? 1) === 0 ? 'selected' : '' ?>>Tanpa batas</option>
+                        </select>
+                        <?php if (!$data['globalStockTrackingReady']): ?><small>Jalankan <code>center/utils/global_product_stock.sql</code> untuk menyiapkan kelola stok global dari toko 5.</small><?php endif; ?>
+                    </div>
                     <div class="form-group mb-3"><label for="globalVariantName">Tambah pilihan varian (opsional)</label><input id="globalVariantName" name="variant_name" class="form-control" maxlength="240" placeholder="Contoh: PREMIUM ATASAN"></div>
+                    <?php if ($global): ?>
+                        <div class="mb-3" id="globalSaveScope">
+                            <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah produk global saja</label>
+                            <label class="d-block"><input type="radio" name="save_scope" value="linked"> Ubah juga produk yang terhubung</label>
+                        </div>
+                        <fieldset id="globalPropagationFields" class="mb-3" disabled hidden>
+                            <p><?= (int)$data['linkedSummary']['products'] ?> produk di <?= (int)$data['linkedSummary']['stores'] ?> cabang terhubung. Centang kolom yang ingin diterapkan.</p>
+                            <div class="d-flex flex-wrap gap-3 mb-3">
+                                <label><input type="checkbox" name="linked_fields[]" value="name" checked> Nama produk</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="category"> Kategori</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="unit_type"> Satuan</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="track_stock" <?= !$data['stockTrackingReady'] || !$data['globalStockTrackingReady'] ? 'disabled' : '' ?>> Kelola stok</label>
+                            </div>
+                            <p class="small">Nama, kategori, satuan, dan kelola stok memakai isian di atas. Kategori yang belum ada di cabang akan dibuat.</p>
+                            <div class="filter-form">
+                                <div class="form-group">
+                                    <label><input type="checkbox" name="linked_fields[]" value="price" data-enable="globalLinkedPrice"> Harga jual</label>
+                                    <input id="globalLinkedPrice" type="number" name="linked_price" class="form-control" min="0" max="9999999999999.99" step="0.01" placeholder="Harga jual semua produk terhubung" disabled>
+                                </div>
+                            </div>
+                        </fieldset>
+                    <?php endif; ?>
                     <button class="btn-secondary-custom" type="submit">Simpan Data Produk</button>
                 </form>
             <?php endif; ?>
@@ -228,3 +258,24 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         <?php endif; ?>
     <?php endif; ?>
 <?php endif; ?>
+
+<script>
+(() => {
+    const scope = document.getElementById('globalSaveScope');
+    const fields = document.getElementById('globalPropagationFields');
+    if (!scope || !fields) return;
+    function updateFields() {
+        const apply = scope.querySelector('input:checked').value === 'linked';
+        fields.disabled = !apply;
+        fields.hidden = !apply;
+        fields.querySelectorAll('[data-enable]').forEach(checkbox => {
+            const input = document.getElementById(checkbox.dataset.enable);
+            input.disabled = !apply || !checkbox.checked || checkbox.disabled;
+            input.required = !input.disabled;
+        });
+    }
+    scope.addEventListener('change', updateFields);
+    fields.addEventListener('change', updateFields);
+    updateFields();
+})();
+</script>
