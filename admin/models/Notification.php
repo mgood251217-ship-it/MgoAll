@@ -3,6 +3,7 @@
 class Notification {
     private $db;
     private $ready;
+    private $types = [];
 
     public function __construct($db) { $this->db = $db; }
 
@@ -24,8 +25,13 @@ class Notification {
         $stmt->close(); return $rows;
     }
 
+    public function getType($code) {
+        if (!array_key_exists($code, $this->types)) $this->types[$code] = $this->query('SELECT id FROM notification_types WHERE code = ?', [$code])[0] ?? null;
+        return $this->types[$code];
+    }
+
     public function create($code, $store, $source, $order, $item, $data = []) {
-        $type = $this->query('SELECT id FROM notification_types WHERE code = ?', [$code])[0] ?? null;
+        $type = $this->getType($code);
         if (!$type) throw new RuntimeException('Jenis notifikasi belum tersedia. Jalankan notifications.sql.');
         $json = $data ? json_encode((object)$data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null;
         $this->query('INSERT INTO store_notifications (notification_type_id, store_id, source_store_id, order_id, order_item_id, data)
@@ -45,12 +51,14 @@ class Notification {
         return $this->query("SELECT n.*, t.code, t.title, t.message_template,
             s.name AS source_store, o.nomorator, o.date AS order_date,
             COALESCE(p.name, oi.judul) AS product_name, oi.quantity,
-            CASE WHEN oi.maklun = n.store_id AND o.order_id IS NOT NULL THEN 1 ELSE 0 END AS active
+            CASE WHEN o.order_id IS NOT NULL AND
+                ((t.code = 'MAKLUN_IN' AND oi.maklun = n.store_id)
+                OR (t.code = 'MAKLUN_PROCESS' AND oi.maklun = n.source_store_id)) THEN 1 ELSE 0 END AS active
             FROM store_notifications n JOIN notification_types t ON t.id = n.notification_type_id
             LEFT JOIN stores s ON s.store_id = n.source_store_id
-            LEFT JOIN orders o ON o.order_id = n.order_id AND o.store_id = n.source_store_id
-            LEFT JOIN order_items oi ON oi.order_item_id = n.order_item_id AND oi.order_id = o.order_id AND oi.store_id = n.source_store_id
-            LEFT JOIN products p ON p.product_id = oi.product_id AND p.store_id = n.source_store_id
+            LEFT JOIN orders o ON o.order_id = n.order_id AND o.store_id = CASE WHEN t.code = 'MAKLUN_PROCESS' THEN n.store_id ELSE n.source_store_id END
+            LEFT JOIN order_items oi ON oi.order_item_id = n.order_item_id AND oi.order_id = o.order_id AND oi.store_id = o.store_id
+            LEFT JOIN products p ON p.product_id = oi.product_id AND p.store_id = o.store_id
             WHERE n.store_id = ? $where ORDER BY n.id DESC LIMIT ?", $params);
     }
 

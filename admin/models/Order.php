@@ -204,7 +204,7 @@ class Order {
     }
 
     public function getMaklunItem($item, $destination) {
-        $stmt = $this->koneksi->prepare('SELECT oi.order_item_id, oi.order_id, o.store_id
+        $stmt = $this->koneksi->prepare('SELECT oi.order_item_id, oi.order_id, oi.maklun_process, o.store_id
             FROM order_items oi JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
             WHERE oi.order_item_id = ? AND oi.maklun = ? FOR UPDATE');
         $stmt->bind_param('ii', $item, $destination); $stmt->execute();
