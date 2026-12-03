@@ -67,7 +67,8 @@ class GlobalProduct {
         if (!$ids || !$this->isAvailable()) return [];
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $failedPrice = $this->hasFailurePrices() ? 'g.failed_price' : 'p.failed_price';
-        return $this->query("SELECT p.product_id, g.maklun_price AS reasonable_price, $failedPrice AS failed_price
+        return $this->query("SELECT p.product_id, g.id AS global_product_id, g.name AS global_name,
+                g.maklun_price AS reasonable_price, $failedPrice AS failed_price
             FROM products p JOIN global_products g ON g.id = p.global_product_id
             WHERE p.store_id = ? AND p.product_id IN ($placeholders)", array_merge([$store], $ids));
     }
