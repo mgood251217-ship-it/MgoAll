@@ -15,6 +15,7 @@ $sidebarGroups = [
     ]],
     ['label' => 'Operasional', 'icon' => 'fa-tasks', 'items' => [
         ['path' => 'orders', 'label' => 'Order', 'icon' => 'fa-shopping-cart', 'routes' => ['orders', 'order']],
+        ['path' => 'maklun', 'label' => 'Maklun', 'icon' => 'fa-handshake'],
         ['path' => 'productions', 'label' => 'Produksi', 'icon' => 'fa-industry'],
         ['path' => 'branch_check', 'label' => 'Checklist Cabang', 'icon' => 'fa-clipboard-check', 'routes' => ['branch_check', 'checklist_master']],
     ]],
