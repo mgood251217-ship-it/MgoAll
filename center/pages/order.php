@@ -39,6 +39,8 @@ if (!$order) {
 
 $store_id = $order['store_id'];
 $_SESSION['order_discount_csrf'] = $_SESSION['order_discount_csrf'] ?? bin2hex(random_bytes(32));
+$_SESSION['order_maklun_csrf'] = $_SESSION['order_maklun_csrf'] ?? bin2hex(random_bytes(32));
+$maklunStores = $storeController->getStores('ALL');
 $categories = $productController->getCategoryByStoreId($store_id);
 
 if (isset($_GET['ajax_payment'])) {
@@ -301,6 +303,7 @@ window.sisaTagihanGlobal = 0;
 
 document.addEventListener('DOMContentLoaded', function () {
     const store_id = <?= (int) $store_id ?>;
+    const maklunStores = <?= json_encode($maklunStores, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     let ukuranMap = {};
     let packageRules = [];
     let laserRules = [];
@@ -532,7 +535,16 @@ document.addEventListener('DOMContentLoaded', function () {
                             tier.textContent = `Harga dasar bertingkat: Rp${formatMoneyValue(item.tier_pricing.price)}/${tierUnitLabel(item.tier_pricing)}`;
                             tbody.lastElementChild.cells[0].appendChild(tier);
                         }
-                        tbody.lastElementChild.variantSnapshot = item.variant || null;
+                        const maklunButton = document.createElement('button');
+                        maklunButton.type = 'button';
+                        maklunButton.className = 'btn-action btn-kelola btn-open';
+                        maklunButton.dataset.action = 'maklun';
+                        maklunButton.textContent = item.maklun_store || 'Maklun';
+                        maklunButton.title = 'Atur toko tujuan maklun';
+                        const itemRow = tbody.lastElementChild;
+                        itemRow.dataset.maklun = String(item.maklun || 0);
+                        itemRow.cells[6].prepend(maklunButton);
+                        itemRow.variantSnapshot = item.variant || null;
                         tbody.lastElementChild.sourceProductId = item.product_id;
                         if (item.variant) {
                             const variant = document.createElement('small'); variant.style.display = 'block'; variant.textContent = `Varian: ${item.variant.label}`;
@@ -988,7 +1000,37 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    document.querySelector('#orderItemsTable').addEventListener('click', function (e) {
+    document.querySelector('#orderItemsTable').addEventListener('click', async function (e) {
+        const maklunButton = e.target.closest('[data-action="maklun"]');
+        if (maklunButton) {
+            const row = maklunButton.closest('tr');
+            const options = Object.fromEntries(maklunStores.filter(store => Number(store.store_id) !== store_id).map(store => [String(store.store_id), store.name]));
+            options['0'] = 'Batalkan Maklun';
+            const result = await Swal.fire({
+                title: 'Toko Tujuan Maklun', text: row.cells[0].textContent,
+                input: 'select', inputOptions: options, inputValue: row.dataset.maklun,
+                inputLabel: 'Pilih toko tujuan', showCancelButton: true,
+                confirmButtonText: 'Simpan Maklun', cancelButtonText: 'Batal',
+                showLoaderOnConfirm: true, allowOutsideClick: () => !Swal.isLoading(),
+                preConfirm: async (target) => {
+                    try {
+                        const payload = new URLSearchParams({
+                            order_id: '<?= (int)$order_id ?>', order_item_id: row.dataset.orderItemId,
+                            store_id: target, csrf: <?= json_encode($_SESSION['order_maklun_csrf']) ?>
+                        });
+                        const response = await fetch('/action?action=maklun', { method: 'POST', body: payload });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) throw new Error(data.message || 'Maklun gagal disimpan.');
+                        return data;
+                    } catch (error) { Swal.showValidationMessage(error.message || 'Gagal menghubungi server.'); return false; }
+                }
+            });
+            if (result.isConfirmed) {
+                loadOrderItems();
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: result.value.message, showConfirmButton: false, timer: 2000 });
+            }
+            return;
+        }
         const btn = e.target.closest('.btn-danger');
         if (btn) {
             const row = btn.closest('tr');
@@ -1015,6 +1057,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     document.querySelector('#orderItemsTable').addEventListener('dblclick', function (e) {
+        if (e.target.closest('button')) return;
         const row = e.target.closest('.order-item-row');
         if (row) {
             const kategoriValue = row.dataset.kategori;
