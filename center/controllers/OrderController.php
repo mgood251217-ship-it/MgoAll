@@ -11,6 +11,7 @@ require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelper.php';
 require_once 'ProductController.php';
 require_once 'PaymentController.php';
+require_once __DIR__ . '/ProductHistoryController.php';
 class OrderController {
     private $koneksi;
     private $packagePrices;
@@ -372,6 +373,58 @@ class OrderController {
             updateOrderTrigger($store_id, $order_id);
         } catch (Throwable $e) { error_log('Order discount cache: ' . $e->getMessage()); }
         send_json_response(true, 'Diskon produk berhasil dihapus.');
+    }
+
+    public function updateMaklun() {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+        if (empty($_SESSION['order_maklun_csrf']) || !is_string($_POST['csrf'] ?? null)
+            || !hash_equals($_SESSION['order_maklun_csrf'], $_POST['csrf'])) {
+            http_response_code(403);
+            send_json_response(false, 'Sesi formulir tidak valid. Muat ulang halaman.');
+        }
+        $orderId = filter_var($_POST['order_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $itemId = filter_var($_POST['order_item_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $target = filter_var($_POST['store_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if (!$orderId || !$itemId || $target === false || $target === null) {
+            http_response_code(400);
+            send_json_response(false, 'Pilih item, order, dan toko tujuan maklun dengan benar.');
+        }
+        $transaction = false;
+        try {
+            $admin = (new ProductHistoryController($this->koneksi))->getAdministrator();
+            if (!$admin) { http_response_code(403); send_json_response(false, 'Silakan login kembali.'); }
+            $this->koneksi->begin_transaction(); $transaction = true;
+            $stmt = $this->koneksi->prepare('SELECT oi.store_id, oi.maklun, s.administrator
+                FROM order_items oi JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+                JOIN stores s ON s.store_id = o.store_id
+                WHERE oi.order_item_id = ? AND oi.order_id = ? FOR UPDATE');
+            $stmt->bind_param('ii', $itemId, $orderId); $stmt->execute();
+            $item = $stmt->get_result()->fetch_assoc(); $stmt->close();
+            if (!$item || ($admin['access'] !== 'ALL' && ((string)$admin['access'] === '' || (string)$admin['access'] !== (string)$item['administrator']))) {
+                throw new InvalidArgumentException('Item tidak tersedia atau Anda tidak memiliki akses ke order ini.');
+            }
+            $source = (int)$item['store_id']; $previous = (int)$item['maklun'];
+            if ($target === $source) $target = 0;
+            $data = (object)['store_id' => $source, 'store_id_maklun' => $target, 'order_item_id' => $itemId, 'order_id' => $orderId];
+            if (!(new Order($this->koneksi))->updateMaklun($data)) throw new InvalidArgumentException('Toko tujuan tidak tersedia atau item maklun sudah berubah. Muat ulang order.');
+            $this->koneksi->commit(); $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            http_response_code($e instanceof InvalidArgumentException ? 409 : 500);
+            error_log('Center maklun: ' . $e->getMessage());
+            send_json_response(false, $e instanceof InvalidArgumentException ? $e->getMessage() : 'Maklun gagal disimpan. Coba lagi.');
+        }
+        $message = 'Maklun berhasil diperbarui.';
+        try {
+            foreach (array_unique([$source, $previous, $target]) as $store) {
+                if ($store > 0) updateStoreCache($store, $store === $source ? ['orders', 'maklun'] : ['maklun']);
+            }
+            updateOrderTrigger($source, $orderId);
+        } catch (Throwable $e) {
+            error_log('Center maklun cache: ' . $e->getMessage());
+            $message = 'Maklun sudah tersimpan, tetapi cache belum diperbarui. Muat ulang data order.';
+        }
+        send_json_response(true, $message);
     }
 
     public function orderDetail(){

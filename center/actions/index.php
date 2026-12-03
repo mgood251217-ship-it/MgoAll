@@ -194,6 +194,7 @@ switch ($action) {
         if ($action === 'delete_order') $orderController->deleteOrder();
         if ($action === 'clear_order_items') $orderController->clearOrderItems();
         if ($action === 'get_order_items') $orderController->orderDetail();
+        if ($action === 'maklun') $orderController->updateMaklun();
         if ($action === 'price') $orderController->fullPrice();
         if ($action === 'create_item') $orderController->createItem();
         if ($action === 'update_item') $orderController->updateItem();
