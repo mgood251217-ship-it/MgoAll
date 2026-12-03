@@ -12,6 +12,7 @@ require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Project.php';
 require_once __DIR__ . '/../models/Product.php';
 require_once __DIR__ . '/../models/Payment.php';
+require_once __DIR__ . '/../models/Store.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
 
@@ -828,20 +829,39 @@ class OrderController {
 
     public function updateMaklun() {
         global $store_id;
-        $data = (object) [
-            'store_id_maklun' => $_POST['store_id'] ?? 0,
-            'order_item_id' => $_POST['order_item_id'] ?? 0,
-            'order_id' => $_POST['order_id'] ?? 0,
+        $itemId = filter_var($_POST['order_item_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $orderId = filter_var($_POST['order_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $targetStore = filter_var($_POST['store_id'] ?? $_POST['store_id_maklun'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if (!$itemId || !$orderId || $targetStore === false) {
+            http_response_code(400);
+            send_json_response(false, 'Pilih item, order, dan toko tujuan maklun dengan benar.');
+        }
+
+        $item = $this->orderModel->getOrderItem($itemId, $store_id);
+        if (!$item || (int)$item['order_id'] !== $orderId) {
+            http_response_code(404);
+            send_json_response(false, 'Item tidak ditemukan pada order dan toko ini.');
+        }
+        if ($targetStore === (int)$store_id) {
+            $targetStore = 0;
+        }
+        if ($targetStore && !(new Store($this->koneksi))->getStoreById($targetStore)) {
+            http_response_code(404);
+            send_json_response(false, 'Toko tujuan maklun tidak tersedia.');
+        }
+
+        $data = (object)[
+            'store_id' => (int)$store_id,
+            'store_id_maklun' => $targetStore,
+            'order_item_id' => $itemId,
+            'order_id' => $orderId
         ];
-        if ($data->store_id_maklun == $store_id) {
-            $data->store_id_maklun = 0;
+        if (!$this->orderModel->updateMaklun($data)) {
+            http_response_code(409);
+            send_json_response(false, 'Maklun gagal diperbarui. Muat ulang order dan coba lagi.');
         }
-        if ($this->orderModel->updateMaklun($data)) {
-            updateOrderTrigger($store_id, $data->order_id);
-            send_json_response(true, 'Maklun updated successfully.');
-        } else {
-            send_json_response(false, 'Failed to update Maklun.');
-        }
+        updateOrderTrigger($store_id, $orderId);
+        send_json_response(true, 'Maklun berhasil diperbarui.');
     }
 
     public function getHistoryNameAndNomor() {
