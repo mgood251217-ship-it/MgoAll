@@ -111,6 +111,10 @@ switch ($route) {
         require 'pages/users.php';
         break;
 
+    case 'maklun':
+        require 'pages/maklun.php';
+        break;
+
     case 'productions':
         require 'pages/productions.php';
         break;
