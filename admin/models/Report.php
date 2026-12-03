@@ -478,7 +478,7 @@ class Report {
         if (!$ids_array) return [];
         $placeholders = implode(',', array_fill(0, count($ids_array), '?'));
         $types = str_repeat('i', count($ids_array));
-        $stmt = $this->koneksi->prepare("SELECT finishing_id, reasonable_price FROM finishings WHERE finishing_id IN ($placeholders)");
+        $stmt = $this->koneksi->prepare("SELECT finishing_id, unit_type, reasonable_price FROM finishings WHERE finishing_id IN ($placeholders)");
         $stmt->bind_param($types, ...$ids_array);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);

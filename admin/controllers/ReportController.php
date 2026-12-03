@@ -594,7 +594,7 @@ class ReportController {
                 $finishing_names_map[$finishing['finishing_id']] = $finishing['name'];
             }
             foreach ($this->reportModel->getMaklunFinishingPrices($ids_array) as $finishing) {
-                $finishing_prices_map[$finishing['finishing_id']] = (float)$finishing['reasonable_price'];
+                $finishing_prices_map[$finishing['finishing_id']] = $finishing;
             }
         }
 
@@ -607,9 +607,25 @@ class ReportController {
         ];
     }
 
+    private function maklunFinishingPrice($finishing, $size) {
+        $price = (float)$finishing['reasonable_price'];
+        $unit = productUnitType($finishing);
+        if (in_array($unit, ['PCS', '~'], true)) {
+            return $price;
+        }
+        if (finishingUsesLegacyLength($finishing, $size)) {
+            return $price * (float)$size;
+        }
+        if (in_array($unit, ['M2', 'CM2'], true) && preg_match('/^([\d.]+)[xX]([\d.]+)$/', $size, $match)) {
+            return $price * (float)$match[1] * (float)$match[2];
+        }
+        return 0;
+    }
+
     private function processMaklunData(&$dataArray, $finishing_names_map, $finishing_prices_map) {
         $extraCharge = ['XL' => 10000, '2XL' => 20000, '3XL' => 30000, '4XL' => 40000, '5XL' => 50000];
         foreach ($dataArray as &$row) {
+            $isFinishing = $row['product_id'] === null;
             $finishing_price = 0;
             $f_names = [];
 
@@ -621,13 +637,16 @@ class ReportController {
                         $f_names[] = $finishing_names_map[$clean_id];
                     }
                     if (isset($finishing_prices_map[$clean_id])) {
-                        $finishing_price += $finishing_prices_map[$clean_id];
+                        $finishing = $finishing_prices_map[$clean_id];
+                        $finishing_price += $isFinishing
+                            ? $this->maklunFinishingPrice($finishing, $row['size'] ?? '')
+                            : (float)$finishing['reasonable_price'];
                     }
                 }
             }
             $row['finishing_names'] = !empty($f_names) ? implode(', ', $f_names) : '-';
 
-            $hargaSatuan = 0;
+            $hargaSatuan = $isFinishing ? $finishing_price : 0;
             if (!empty($row['product_id']) && $row['product_id'] != 0) {
                 $unit_type = productUnitType($row);
                 $type = $row['category'] ?? '';
@@ -641,11 +660,11 @@ class ReportController {
                     $hargaSatuan = $base_price_plus_finishing * ProductPriceTierController::timeFromSize($size);
                 } elseif ($unit_type === 'KG') {
                     $hargaSatuan = $base_price_plus_finishing * ProductPriceTierController::weightFromSize($size);
-                } elseif ($unit_type === 'M2') {
+                } elseif (in_array($unit_type, ['M2', 'CM2'], true)) {
                     if (preg_match('/^([\d.]+)[xX]([\d.]+)$/', $size, $match)) {
                         $p = floatval($match[1]);
                         $l = floatval($match[2]);
-                        if ($type === 'DTF') {
+                        if ($unit_type === 'M2' && in_array($type, ['DTF', 'DTF UV'], true)) {
                             $hargaSatuan = $p * $base_price_plus_finishing;
                         } else {
                             $hargaSatuan = $p * $l * $base_price_plus_finishing;
