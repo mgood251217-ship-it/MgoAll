@@ -157,6 +157,42 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         <?php elseif (!$creating): ?>
             <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun dan harga kegagalan.</div>
         <?php endif; ?>
+        <?php if ($global): ?>
+            <details class="filter-card">
+                <summary>Tambah Varian Global</summary>
+                <form method="post" action="<?= $escape($action) ?>" id="globalVariantCreateForm" class="mt-3">
+                    <?php $hidden(); ?>
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="add_variant">
+                    <?php if ($data['variantChoices']): ?>
+                        <p class="small mt-3">Pilihan yang sudah digunakan (sebagai panduan):</p>
+                        <dl class="mb-3" style="display:grid;grid-template-columns:minmax(90px,max-content) minmax(0,1fr);gap:6px 12px;font-size:.875rem">
+                            <?php foreach ($data['variantChoices'] as $optionName => $optionValues): ?>
+                                <dt style="font-weight:600"><?= $escape($optionName) ?></dt>
+                                <dd style="margin:0;overflow-wrap:anywhere"><?= $escape(implode(', ', $optionValues)) ?></dd>
+                            <?php endforeach; ?>
+                        </dl>
+                    <?php else: ?>
+                        <p class="small mt-3">Produk ini belum memiliki pilihan varian.</p>
+                    <?php endif; ?>
+                    <p class="small">Nama dan nilai bisa ditambah atau diganti. Setelah disimpan, hubungkan ke varian cabang.</p>
+                        <div id="globalVariantOptionRows" class="d-flex flex-column gap-2 mb-3"></div>
+                        <button type="button" id="addGlobalVariantOption" class="btn-secondary-custom">Tambah Baris Pilihan</button>
+                        <p class="small mt-3">JSON: <code id="globalVariantJsonPreview" style="white-space:pre-wrap;overflow-wrap:anywhere">{}</code></p>
+                        <datalist id="globalVariantOptionNames">
+                            <?php foreach (array_keys($data['variantChoices']) as $optionName): ?><option value="<?= $escape($optionName) ?>"><?php endforeach; ?>
+                        </datalist>
+                        <script type="application/json" id="globalVariantChoices"><?= json_encode($data['variantChoices'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+                        <template id="globalVariantOptionTemplate">
+                            <div class="filter-form" data-variant-option-row>
+                                <div class="form-group" style="flex:1"><label>Nama pilihan</label><input name="variant_option_names[]" class="form-control" list="globalVariantOptionNames" maxlength="120" placeholder="Pilih atau ketik nama" style="text-transform:uppercase"></div>
+                                <div class="form-group" style="flex:1"><label>Nilai</label><input name="variant_option_values[]" class="form-control" maxlength="240" placeholder="Pilih atau ketik nilai" style="text-transform:uppercase"><datalist></datalist></div>
+                                <button type="button" class="btn-secondary-custom" data-remove-option>Hapus Baris</button>
+                            </div>
+                        </template>
+                    <button type="submit" class="btn-primary-custom" id="addGlobalVariantSubmit" disabled>Tambah Varian</button>
+                </form>
+            </details>
+        <?php endif; ?>
         <details class="filter-card" <?= $creating ? 'open' : '' ?>>
             <summary><?= $creating ? 'Tambah Produk Global' : 'Kelola Data Produk Global' ?></summary>
             <p class="mt-3">Bagian ini untuk mengubah identitas master atau menambah produk global.</p>
@@ -177,24 +213,6 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                         </select>
                         <?php if (!$data['globalStockTrackingReady']): ?><small>Jalankan <code>center/utils/global_product_stock.sql</code> untuk menyiapkan kelola stok global dari toko 5.</small><?php endif; ?>
                     </div>
-                    <details class="mb-3">
-                        <summary>Tambah pilihan varian (opsional)</summary>
-                        <p class="small mt-3">Isi satu kombinasi, misalnya MODEL = REGULAR dan PILIHAN = ATASAN. Setelah disimpan, hubungkan ke varian cabang.</p>
-                        <div id="globalVariantOptionRows" class="d-flex flex-column gap-2 mb-3"></div>
-                        <button type="button" id="addGlobalVariantOption" class="btn-secondary-custom">Tambah Baris Pilihan</button>
-                        <p class="small mt-3">JSON: <code id="globalVariantJsonPreview">{}</code></p>
-                        <datalist id="globalVariantOptionNames">
-                            <?php foreach (array_keys($data['variantChoices']) as $optionName): ?><option value="<?= $escape($optionName) ?>"><?php endforeach; ?>
-                        </datalist>
-                        <script type="application/json" id="globalVariantChoices"><?= json_encode($data['variantChoices'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-                        <template id="globalVariantOptionTemplate">
-                            <div class="filter-form" data-variant-option-row>
-                                <div class="form-group" style="flex:1"><label>Nama pilihan</label><input name="variant_option_names[]" class="form-control" list="globalVariantOptionNames" maxlength="120" placeholder="MODEL" style="text-transform:uppercase"></div>
-                                <div class="form-group" style="flex:1"><label>Nilai</label><input name="variant_option_values[]" class="form-control" maxlength="240" placeholder="REGULAR" style="text-transform:uppercase"><datalist></datalist></div>
-                                <button type="button" class="btn-secondary-custom" data-remove-option>Hapus Baris</button>
-                            </div>
-                        </template>
-                    </details>
                     <?php if ($global): ?>
                         <div class="mb-3" id="globalSaveScope">
                             <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah produk global saja</label>
@@ -350,6 +368,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     const template = document.getElementById('globalVariantOptionTemplate');
     const add = document.getElementById('addGlobalVariantOption');
     const preview = document.getElementById('globalVariantJsonPreview');
+    const submit = document.getElementById('addGlobalVariantSubmit');
     const choices = JSON.parse(document.getElementById('globalVariantChoices').textContent);
     const normalize = value => value.trim().replace(/\s+/g, ' ').toUpperCase();
     let sequence = 0;
@@ -368,6 +387,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
             row.querySelector('datalist').replaceChildren(...(choices[key] || []).map(choice => new Option(choice, choice)));
         });
         preview.textContent = JSON.stringify(options);
+        submit.disabled = Object.keys(options).length === 0;
         add.disabled = rows.children.length >= 8;
     }
     function addRow() {
