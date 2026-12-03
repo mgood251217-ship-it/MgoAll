@@ -625,6 +625,15 @@ class ReportController {
     private function processMaklunData(&$dataArray, $finishing_names_map, $finishing_prices_map) {
         $extraCharge = ['XL' => 10000, '2XL' => 20000, '3XL' => 30000, '4XL' => 40000, '5XL' => 50000];
         foreach ($dataArray as &$row) {
+            $row['variant'] = null;
+            if (!empty($row['product_variant_id'])) {
+                $id = (int)$row['product_variant_id'];
+                $options = json_decode($row['variant_options_json'] ?? '', true);
+                $label = is_array($options) && $options && !array_filter($options, function ($value) { return !is_scalar($value); })
+                    ? implode(' / ', array_values($options)) : 'Varian tidak tersedia (#' . $id . ')';
+                $row['variant'] = ['id' => $id, 'label' => $label];
+            }
+            unset($row['variant_options_json']);
             $isFinishing = $row['product_id'] === null;
             $finishing_price = 0;
             $f_names = [];

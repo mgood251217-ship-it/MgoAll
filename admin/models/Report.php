@@ -7,11 +7,13 @@ class Report {
     private $koneksi;
     private $globalProducts;
     private $orderModel;
+    private $productVariants;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
         $this->globalProducts = new GlobalProduct($koneksi);
         $this->orderModel = new Order($koneksi);
+        $this->productVariants = new ProductVariant($koneksi);
     }
 
     public function getPaymentSummary($store_id, $today, $startMonth, $endMonth) {
@@ -425,22 +427,26 @@ class Report {
     }
 
     private function maklunGlobalPricing() {
-        if (!$this->globalProducts->isAvailable()) return ['p.reasonable_price', ''];
+        $global = $this->globalProducts->isAvailable();
+        $withVariants = $global || $this->productVariants->isAvailable();
+        $joins = $withVariants ? 'LEFT JOIN product_variants v ON v.id = oi.product_variant_id AND v.product_id = p.product_id AND v.store_id = p.store_id' : '';
+        $fields = $withVariants ? 'oi.product_variant_id, v.options_json AS variant_options_json' : 'NULL AS product_variant_id, NULL AS variant_options_json';
+        if (!$global) return ['p.reasonable_price', $joins, $fields];
         return [
             'COALESCE(gv.maklun_price, gp.maklun_price, p.reasonable_price) AS reasonable_price',
-            'LEFT JOIN global_products gp ON gp.id = p.global_product_id
-            LEFT JOIN product_variants v ON v.id = oi.product_variant_id AND v.product_id = p.product_id AND v.store_id = p.store_id
-            LEFT JOIN global_product_variants gv ON gv.id = v.global_variant_id AND gv.global_product_id = gp.id'
+            $joins . ' LEFT JOIN global_products gp ON gp.id = p.global_product_id
+            LEFT JOIN global_product_variants gv ON gv.id = v.global_variant_id AND gv.global_product_id = gp.id',
+            $fields
         ];
     }
 
     public function getMaklunIn($store_id, $start_date, $end_date) {
-        [$price, $globalJoins] = $this->maklunGlobalPricing();
+        [$price, $globalJoins, $variantFields] = $this->maklunGlobalPricing();
         $process = $this->orderModel->hasMaklunProcess() ? 'oi.maklun_process' : 'NULL';
         $stmt = $this->koneksi->prepare("
         SELECT
             oi.order_item_id, oi.order_id, $process AS maklun_process, oi.judul, oi.product_id, oi.size, oi.quantity, oi.finishing,
-            o.store_id, o.date, o.deadline,
+            o.store_id, o.date, o.deadline, $variantFields,
             COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
             s.name AS branch_name
@@ -460,12 +466,12 @@ class Report {
     }
 
     public function getMaklunOut($store_id, $start_date, $end_date) {
-        [$price, $globalJoins] = $this->maklunGlobalPricing();
+        [$price, $globalJoins, $variantFields] = $this->maklunGlobalPricing();
         $process = $this->orderModel->hasMaklunProcess() ? 'oi.maklun_process' : 'NULL';
         $stmt = $this->koneksi->prepare("
         SELECT
             oi.order_item_id, oi.order_id, $process AS maklun_process, oi.judul, oi.maklun, oi.product_id, oi.size, oi.quantity, oi.finishing,
-            o.date, o.deadline,
+            o.date, o.deadline, $variantFields,
             COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
             s.name AS branch_name
