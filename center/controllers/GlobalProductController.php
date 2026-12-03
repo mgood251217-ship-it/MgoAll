@@ -108,15 +108,10 @@ class GlobalProductController {
         return $prices[0];
     }
 
-    private function matchStore($store) {
-        $globals = $this->model->all();
+    private function matchStore($store, $globals, $variantGroups) {
         $globalIds = array_column($globals, null, 'id');
         $byName = [];
         foreach ($globals as $global) $byName[self::text($global['name'])][] = $global;
-        $variantGroups = [];
-        foreach ($this->model->variants() as $variant) {
-            $variantGroups[$variant['global_product_id']][self::variantKey($variant['options_json'])][] = $variant;
-        }
         $localVariants = [];
         foreach ($this->model->localVariants($store, 0, true) as $variant) $localVariants[$variant['product_id']][] = $variant;
         $counts = ['linked' => 0, 'already' => 0, 'missing_name' => 0, 'category' => 0, 'unit' => 0, 'ambiguous' => 0, 'invalid_link' => 0];
@@ -145,6 +140,10 @@ class GlobalProductController {
             }
             $counts['linked']++;
         }
+        return $counts;
+    }
+
+    private function matchMessage($counts) {
         $message = $counts['linked'] ? $counts['linked'] . ' produk baru dihubungkan.' : 'Tidak ada hubungan baru yang dibuat.';
         if ($counts['already']) $message .= ' Sudah terhubung: ' . $counts['already'] . ' produk.';
         $reasons = [
@@ -291,9 +290,22 @@ class GlobalProductController {
                 $message = 'Data produk global berhasil disimpan.';
                 if ($scope === 'linked') $message .= ' ' . $this->applyToLinkedProducts($globalId, $fields, $name, $category, $unit, $trackStock);
             } else {
-                if (!in_array($store, array_map('intval', array_column($this->model->stores(), 'store_id')), true)) throw new InvalidArgumentException('Toko tidak ditemukan.');
+                $storeIds = array_map('intval', array_column($this->model->stores(), 'store_id'));
+                if (!in_array($store, $storeIds, true)) throw new InvalidArgumentException('Toko tidak ditemukan.');
                 if ($command === 'match') {
-                    $message = $this->matchStore($store);
+                    $allStores = ($_POST['all_stores'] ?? '') === '1';
+                    $targets = $allStores ? $storeIds : [$store];
+                    sort($targets, SORT_NUMERIC);
+                    $variantGroups = [];
+                    foreach ($this->model->variants() as $variant) {
+                        $variantGroups[$variant['global_product_id']][self::variantKey($variant['options_json'])][] = $variant;
+                    }
+                    $counts = [];
+                    foreach ($targets as $target) {
+                        foreach ($this->matchStore($target, $globals, $variantGroups) as $key => $count) $counts[$key] = ($counts[$key] ?? 0) + $count;
+                    }
+                    $message = ($allStores ? count($targets) . ' cabang diproses. ' : '') . $this->matchMessage($counts);
+                    $cacheStores = $targets;
                 } else {
                     $locals = array_column($this->model->localProducts($store, true), null, 'product_id');
                     if (!isset($locals[$product])) throw new InvalidArgumentException('Produk lokal tidak ditemukan pada toko ini.');
@@ -313,8 +325,8 @@ class GlobalProductController {
                     $message = 'Hubungan produk global berhasil disimpan.';
                 }
             }
-            $cacheStores = in_array($command, ['save', 'prices', 'failure_prices'], true)
-                ? array_column($this->model->linkedStores($globalId), 'store_id') : [$store];
+            if (in_array($command, ['save', 'prices', 'failure_prices'], true)) $cacheStores = array_column($this->model->linkedStores($globalId), 'store_id');
+            elseif ($command !== 'match') $cacheStores = [$store];
             $this->db->commit();
             $transaction = false;
             $saved = true;

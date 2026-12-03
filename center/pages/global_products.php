@@ -247,11 +247,12 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         </div>
         <?php if ($data['store']): ?>
             <details class="filter-card">
-                <summary>Hubungkan Otomatis untuk Toko Ini</summary>
+                <summary>Hubungkan Nama yang Sama</summary>
                 <form method="post" action="<?= $escape($action) ?>" class="mt-3">
                     <?php $hidden(); ?>
                     <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="match">
                     <p>Produk yang belum terhubung dicocokkan berdasarkan nama, kategori, dan satuan. Varian yang sama ikut dihubungkan.</p>
+                    <label class="d-block mb-3"><input type="checkbox" name="all_stores" value="1"> Terapkan ke semua cabang</label>
                     <button class="btn-secondary-custom" type="submit">Hubungkan Nama yang Sama</button>
                 </form>
             </details>
