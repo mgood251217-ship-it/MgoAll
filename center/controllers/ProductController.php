@@ -50,6 +50,9 @@ class ProductController {
         $migrationFinishings = [];
         $totalPages = 0;
         $total = 0;
+        $globalProducts = new GlobalProduct($this->koneksi);
+        $globalReady = $globalProducts->isAvailable();
+        $globalFailureReady = $globalProducts->hasFailurePrices();
 
         if ($store_id !== null) {
             $withVariants = (new ProductVariantController($this->koneksi))->isAvailable();
@@ -126,6 +129,10 @@ class ProductController {
                 }
             }
             $stmt->close();
+            $globalPrices = array_column($globalProducts->pricesForProducts(array_column($productsData, 'product_id'), $store_id), null, 'product_id');
+            foreach ($productsData as $index => $row) {
+                $productsData[$index]['global_product'] = $globalPrices[$row['product_id']] ?? null;
+            }
 
             $fStmt = $this->koneksi->prepare("
                 SELECT f.*, c.name AS category 
@@ -162,6 +169,8 @@ class ProductController {
         }
 
         return [
+            'global_products_ready' => $globalReady,
+            'global_failure_prices_ready' => $globalFailureReady,
             'finishing_settings_ready' => $finishingSettings->isAvailable(),
             'product_finishing_links' => $store_id ? $finishingSettings->linksByStore($store_id) : [],
             'stores' => $stores,

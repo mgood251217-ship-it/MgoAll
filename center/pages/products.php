@@ -158,25 +158,26 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
         </form>
     <?php endif; ?>
     <div class="table-scroll">
-        <table class="table-modern">
+        <table class="table-modern catalog-table catalog-products-table">
             <thead>
                 <tr>
                     <th class="product-selection-cell"><label class="product-selection-hit" title="Pilih semua produk pada halaman ini"><input id="selectAllProducts" type="checkbox" class="form-check-input" aria-label="Pilih semua produk pada halaman ini" <?= empty($data['products']) ? 'disabled' : '' ?>></label></th>
                     <th class="migrated-style-78">No</th>
-                    <th>Product ID</th>
+                    <th>ID Produk</th>
                     <th>Kategori</th>
                     <th>Nama Produk</th>
+                    <th>Produk Global</th>
                     <th>Harga</th>
                     <th>Stok</th>
-                    <th>Jumlah Varian</th>
-                    <th title="Jumlah baris order_items pada toko ini, bukan total quantity">Jumlah Item Order</th>
-                    <th class="migrated-style-9">Aksi</th>
+                    <th title="Jumlah varian produk">Varian</th>
+                    <th title="Jumlah baris order_items pada toko ini, bukan total quantity">Item Order</th>
+                    <th class="catalog-actions-cell">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($data['products'])): ?>
                     <tr>
-                        <td class="migrated-style-80" colspan="10">Tidak ada produk ditemukan</td>
+                        <td class="migrated-style-80" colspan="11">Tidak ada produk ditemukan</td>
                     </tr>
                 <?php else: ?>
                     <?php 
@@ -194,12 +195,30 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                                     <span class="migrated-style-90">(<?= htmlspecialchars($row['unit_type']) ?>)</span>
                                 <?php endif; ?>
                             </td>
+                            <td class="catalog-global-cell">
+                                <?php $globalProduct = $row['global_product']; ?>
+                                <?php if ($globalProduct): ?>
+                                    <small style="color:var(--color-success)">Terhubung</small><br>
+                                    <?php if ($administratorAccess->isAll()): ?>
+                                        <a href="/global-products?tab=prices&amp;global_id=<?= (int)$globalProduct['global_product_id'] ?>&amp;store_id=<?= (int)$data['current_store_id'] ?>"><?= htmlspecialchars($globalProduct['global_name'], ENT_QUOTES, 'UTF-8') ?></a>
+                                    <?php else: ?>
+                                        <?= htmlspecialchars($globalProduct['global_name'], ENT_QUOTES, 'UTF-8') ?>
+                                    <?php endif; ?>
+                                    <small style="display:block;color:var(--color-text-muted)">
+                                        Maklun dasar: <?= format_rupiah($globalProduct['reasonable_price']) ?><br>
+                                        Kegagalan dasar: <?= $data['global_failure_prices_ready'] ? format_rupiah($globalProduct['failed_price']) : 'Belum disiapkan' ?>
+                                    </small>
+                                <?php else: ?>
+                                    <small style="color:var(--color-warning)"><?= !$data['global_products_ready'] ? 'Belum disiapkan' : (!empty($row['global_product_id']) ? 'Master tidak tersedia' : 'Belum terhubung') ?></small>
+                                <?php endif; ?>
+                            </td>
                             <td><?= format_rupiah($row['price'] ?? 0) ?></td>
                             <td><?= tracksStock($row) ? format_stock($row['stock'] ?? 0) : 'Tanpa batas' ?></td>
                             <td><?= number_format($row['variant_count'] ?? 0, 0, ',', '.') ?></td>
                             <td><?= number_format($row['order_item_count'] ?? 0, 0, ',', '.') ?></td>
-                            <td class="migrated-style-9">
-                                <button <?= !$canProductAction('edit_product') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-warning me-1"
+                            <td class="catalog-actions-cell">
+                                <div class="catalog-row-actions">
+                                <button <?= !$canProductAction('edit_product') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-warning"
                                     data-bs-toggle="modal" 
                                     data-bs-target="#modalEditProduk"
                                     data-id="<?= $row['product_id'] ?>"
@@ -210,17 +229,17 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                                     data-failed-price="<?= $row['failed_price'] ?? 0 ?>"
                                     data-stock="<?= $row['stock'] ?>"
                                     data-track-stock="<?= tracksStock($row) ? '1' : '0' ?>" data-unit-type="<?= htmlspecialchars(strtr($row['unit_type'] ?? 'PCS', ['M2' => 'M', 'CM2' => 'CM', '~' => 'PCS'])) ?>">
-                                    <i class="fas fa-pen"></i>
+                                    <i class="fas fa-pen" aria-hidden="true"></i> Edit
+                                </button>
+                                <button <?= !$canProductAction('delete_product') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-danger" onclick="deleteData('product', <?= $row['product_id'] ?>)">
+                                    <i class="fas fa-trash" aria-hidden="true"></i> Hapus
                                 </button>
                                 <a <?= !$canProductAction('save_product_variant') ? 'hidden data-center-access="denied"' : '' ?>
                                     class="btn-action btn-kelola btn-open"
                                     href="/product-variants?store_id=<?= (int)$data['current_store_id'] ?>&amp;category_id=<?= (int)$row['category_id'] ?>&amp;product_id=<?= (int)$row['product_id'] ?>"
                                     title="Edit varian <?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <i class="fas fa-layer-group me-1" aria-hidden="true"></i> Edit Varian
+                                    Edit Varian
                                 </a>
-                                <button <?= !$canProductAction('delete_product') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-danger" onclick="deleteData('product', <?= $row['product_id'] ?>)">
-                                    <i class="fas fa-trash"></i>
-                                </button>
                                 <button <?= !$canProductAction('migrate_product') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-kelola btn-open" data-bs-toggle="modal" data-bs-target="#migrateProductModal"
                                     data-id="<?= (int)$row['product_id'] ?>" data-category="<?= htmlspecialchars((string)($row['category_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                     data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>" data-count="<?= (int)$row['order_item_count'] ?>"
@@ -234,6 +253,7 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                                     data-bs-toggle="modal" data-bs-target="#productFinishingsModal" <?= !$data['finishing_settings_ready'] ? 'disabled title="Jalankan SQL migrate_product_finishing_ids.sql terlebih dahulu"' : '' ?>
                                     data-id="<?= (int)$row['product_id'] ?>" data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>"
                                     >Atur Finishing</button>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -299,7 +319,7 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
         <small id="finishingSelectionCount" aria-live="polite">0 finishing dipilih.</small>
     </div>
     <div class="table-scroll">
-        <table class="table-modern">
+        <table class="table-modern catalog-table catalog-finishings-table">
             <thead>
                 <tr>
                     <th class="product-selection-cell"><label class="product-selection-hit" title="Pilih semua finishing yang ditampilkan"><input id="selectAllFinishings" type="checkbox" class="form-check-input" aria-label="Pilih semua finishing yang ditampilkan" <?= empty($data['finishings']) ? 'disabled' : '' ?>></label></th>
@@ -309,7 +329,7 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                     <th>Harga</th>
                     <th>Stok</th>
                     <th title="Jumlah baris order_items yang memakai finishing ini, bukan total quantity">Jumlah Item Order</th>
-                    <th class="migrated-style-9">Aksi</th>
+                    <th class="catalog-actions-cell">Aksi</th>
                 </tr>
             </thead>
             <tbody>
@@ -335,8 +355,9 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                             <td><?= format_rupiah($row['price'] ?? 0) ?></td>
                             <td><?= tracksStock($row) ? format_stock($row['stock'] ?? 0) : 'Tanpa batas' ?></td>
                             <td><?= number_format((int)($row['order_item_count'] ?? 0), 0, ',', '.') ?></td>
-                            <td class="migrated-style-9">
-                                <button <?= !$canProductAction('edit_finishing') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-warning me-1"
+                            <td class="catalog-actions-cell">
+                                <div class="catalog-row-actions">
+                                <button <?= !$canProductAction('edit_finishing') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-warning"
                                     data-bs-toggle="modal" 
                                     data-bs-target="#modalEditFinishing"
                                     data-id="<?= $row['finishing_id'] ?>"
@@ -347,16 +368,17 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                                     data-failed-price="<?= $row['failed_price'] ?? 0 ?>"
                                     data-stock="<?= $row['stock'] ?>"
                                     data-track-stock="<?= tracksStock($row) ? '1' : '0' ?>" data-unit-type="<?= htmlspecialchars(strtr($row['unit_type'] ?? 'PCS', ['M2' => 'M', 'CM2' => 'CM', '~' => 'PCS'])) ?>">
-                                    <i class="fas fa-pen"></i>
+                                    <i class="fas fa-pen" aria-hidden="true"></i> Edit
                                 </button>
                                 <button <?= !$canProductAction('delete_finishing') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-danger" onclick="deleteData('finishing', <?= $row['finishing_id'] ?>)">
-                                    <i class="fas fa-trash"></i>
+                                    <i class="fas fa-trash" aria-hidden="true"></i> Hapus
                                 </button>
                                 <button <?= !$canProductAction('migrate_finishing') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-kelola btn-open"
                                     data-bs-toggle="modal" data-bs-target="#migrateFinishingModal" data-id="<?= (int)$row['finishing_id'] ?>"
                                     data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>">Migrasi</button>
                                 <button <?= !$canProductAction('copy_finishings') ? 'hidden data-center-access="denied"' : '' ?> type="button" class="btn-action btn-kelola btn-open" data-bs-toggle="modal" data-bs-target="#copyFinishingsModal"
                                     data-id="<?= (int)$row['finishing_id'] ?>" data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>">Salin</button>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
