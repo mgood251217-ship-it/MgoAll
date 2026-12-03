@@ -440,7 +440,7 @@ class Report {
         $stmt = $this->koneksi->prepare("
         SELECT
             oi.order_item_id, oi.order_id, $process AS maklun_process, oi.judul, oi.product_id, oi.size, oi.quantity, oi.finishing,
-            o.store_id, o.date,
+            o.store_id, o.date, o.deadline,
             COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
             s.name AS branch_name
@@ -465,7 +465,7 @@ class Report {
         $stmt = $this->koneksi->prepare("
         SELECT
             oi.order_item_id, oi.order_id, $process AS maklun_process, oi.judul, oi.maklun, oi.product_id, oi.size, oi.quantity, oi.finishing,
-            o.date,
+            o.date, o.deadline,
             COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
             s.name AS branch_name
