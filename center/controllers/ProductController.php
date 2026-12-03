@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../../admin/functions/productPrices.php';
 require_once __DIR__ . '/../../admin/functions/productStock.php';
+require_once __DIR__ . '/../../admin/models/GlobalProduct.php';
 require_once __DIR__ . '/../../admin/controllers/ProductPriceTierController.php';
 require_once __DIR__ . '/ProductHistoryController.php';
 require_once __DIR__ . '/../../admin/controllers/ProductFinishingController.php';
@@ -846,6 +847,7 @@ class ProductController {
                         $finishingModel->save($targetId, $targetProduct, $ids);
                     }
                 }
+                (new GlobalProduct($this->koneksi))->copyLinks($productMap, $variantMap);
                 foreach ($laserRulesByProduct as $sourceProduct => $rules) {
                     $targetProduct = $productMap[$sourceProduct];
                     if (

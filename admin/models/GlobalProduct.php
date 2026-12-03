@@ -1,0 +1,112 @@
+<?php
+
+class GlobalProduct {
+    private $db;
+    private $ready;
+
+    public function __construct($db) { $this->db = $db; }
+
+    public function isAvailable() {
+        if ($this->ready === null) {
+            $row = $this->db->query("SELECT
+                (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                    AND TABLE_NAME IN ('global_products', 'global_product_variants')) AS tables_ready,
+                (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                    AND ((TABLE_NAME = 'products' AND COLUMN_NAME = 'global_product_id')
+                      OR (TABLE_NAME = 'product_variants' AND COLUMN_NAME = 'global_variant_id'))) AS columns_ready")->fetch_assoc();
+            $this->ready = (int)$row['tables_ready'] === 2 && (int)$row['columns_ready'] === 2;
+        }
+        return $this->ready;
+    }
+
+    private function query($sql, $params = []) {
+        $stmt = $this->db->prepare($sql);
+        if ($params) $stmt->bind_param(str_repeat('s', count($params)), ...$params);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $rows = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+        $stmt->close();
+        return $rows;
+    }
+
+    public function all() {
+        return $this->query('SELECT * FROM global_products ORDER BY category, name, id');
+    }
+
+    public function variants($product = 0) {
+        return $this->query('SELECT * FROM global_product_variants WHERE (? = 0 OR global_product_id = ?) ORDER BY id', [$product, $product]);
+    }
+
+    public function stores() {
+        return $this->query('SELECT store_id, name FROM stores ORDER BY name, store_id');
+    }
+
+    public function localProducts($store, $lock = false) {
+        return $this->query('SELECT p.product_id, p.store_id, p.name, p.unit_type, p.global_product_id,
+                COALESCE(c.name, \'\') AS category
+            FROM products p LEFT JOIN categories c ON c.category_id = p.category_id AND c.store_id = p.store_id
+            WHERE p.store_id = ? ORDER BY c.name, p.name, p.product_id' . ($lock ? ' FOR UPDATE' : ''), [$store]);
+    }
+
+    public function localVariants($store, $product = 0, $lock = false) {
+        return $this->query('SELECT id, product_id, options_json, global_variant_id FROM product_variants
+            WHERE store_id = ? AND (? = 0 OR product_id = ?) ORDER BY id' . ($lock ? ' FOR UPDATE' : ''), [$store, $product, $product]);
+    }
+
+    public function save($id, $name, $category, $unit, $price) {
+        if ($id) {
+            $this->query('UPDATE global_products SET name = ?, category = ?, unit_type = ?, maklun_price = ? WHERE id = ?', [$name, $category, $unit, $price, $id]);
+        } else {
+            $this->query('INSERT INTO global_products (name, category, unit_type, maklun_price) VALUES (?, ?, ?, ?)', [$name, $category, $unit, $price]);
+            $id = (int)$this->db->insert_id;
+        }
+        return $id;
+    }
+
+    public function savePrice($id, $price) {
+        $this->query('UPDATE global_products SET maklun_price = ? WHERE id = ?', [$price, $id]);
+    }
+
+    public function saveVariantPrice($id, $product, $price) {
+        $this->query('UPDATE global_product_variants SET maklun_price = ? WHERE id = ? AND global_product_id = ?', [$price, $id, $product]);
+    }
+
+    public function addVariant($product, $json, $key) {
+        $this->query('INSERT INTO global_product_variants (global_product_id, options_json, combination_key) VALUES (?, ?, ?)', [$product, $json, $key]);
+    }
+
+    public function linkProduct($store, $product, $global) {
+        // Hubungan varian lama dilepas saat produk dipindahkan ke master lain.
+        $this->query('UPDATE product_variants SET global_variant_id = NULL WHERE store_id = ? AND product_id = ?
+            AND EXISTS (SELECT 1 FROM products p WHERE p.product_id = ? AND p.store_id = ?
+                AND NOT (p.global_product_id <=> ?))', [$store, $product, $product, $store, $global]);
+        $this->query('UPDATE products SET global_product_id = ? WHERE product_id = ? AND store_id = ?', [$global, $product, $store]);
+    }
+
+    public function linkVariant($store, $product, $variant, $global) {
+        $this->query('UPDATE product_variants SET global_variant_id = ? WHERE id = ? AND product_id = ? AND store_id = ?', [$global, $variant, $product, $store]);
+    }
+
+    public function hasDifferentUnit($product, $unit) {
+        $rows = $this->query("SELECT 1 FROM products WHERE global_product_id = ? AND
+            CASE UPPER(TRIM(unit_type)) WHEN 'M2' THEN 'M' WHEN 'CM2' THEN 'CM' WHEN '~' THEN 'PCS' ELSE UPPER(TRIM(unit_type)) END <> ? LIMIT 1", [$product, $unit]);
+        return (bool)$rows;
+    }
+
+    public function copyLinks($products, $variants = []) {
+        if (!$this->isAvailable()) return;
+        foreach ($products as $source => $target) {
+            $rows = $this->query('SELECT p.global_product_id FROM products p JOIN global_products g ON g.id = p.global_product_id WHERE p.product_id = ?', [$source]);
+            if ($rows) $this->query('UPDATE products SET global_product_id = ? WHERE product_id = ? AND global_product_id IS NULL', [$rows[0]['global_product_id'], $target]);
+        }
+        foreach ($variants as $source => $target) {
+            $rows = $this->query('SELECT v.global_variant_id, g.global_product_id FROM product_variants v
+                JOIN global_product_variants g ON g.id = v.global_variant_id
+                JOIN products p ON p.product_id = v.product_id AND p.store_id = v.store_id AND p.global_product_id = g.global_product_id
+                WHERE v.id = ?', [$source]);
+            if ($rows) $this->query('UPDATE product_variants SET global_variant_id = ? WHERE id = ? AND global_variant_id IS NULL
+                AND EXISTS (SELECT 1 FROM products p WHERE p.product_id = product_variants.product_id
+                    AND p.store_id = product_variants.store_id AND p.global_product_id = ?)', [$rows[0]['global_variant_id'], $target, $rows[0]['global_product_id']]);
+        }
+    }
+}

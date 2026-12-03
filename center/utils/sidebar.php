@@ -8,6 +8,7 @@ $sidebarRoute = trim($route ?? 'dashboard', '/') ?: 'dashboard';
 $sidebarGroups = [
     ['label' => 'Data Utama', 'icon' => 'fa-database', 'items' => [
         ['path' => 'products', 'label' => 'Produk', 'icon' => 'fa-box', 'routes' => ['products', 'product-variants', 'price-tiers', 'promotions', 'package-prices', 'laser-conversions']],
+        ['path' => 'global-products', 'label' => 'Produk Global', 'icon' => 'fa-globe', 'all' => true],
         ['path' => 'stores', 'label' => 'Toko', 'icon' => 'fa-store'],
         ['path' => 'users', 'label' => 'Pengguna', 'icon' => 'fa-users'],
     ]],

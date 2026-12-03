@@ -1,11 +1,14 @@
 <?php
 require_once __DIR__ . '/../functions/productStock.php';
+require_once __DIR__ . '/GlobalProduct.php';
 
 class Report {
     private $koneksi;
+    private $globalProducts;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
+        $this->globalProducts = new GlobalProduct($koneksi);
     }
 
     public function getPaymentSummary($store_id, $today, $startMonth, $endMonth) {
@@ -418,17 +421,29 @@ class Report {
         return $result;
     }
 
+    private function maklunGlobalPricing() {
+        if (!$this->globalProducts->isAvailable()) return ['p.reasonable_price', ''];
+        return [
+            'COALESCE(gv.maklun_price, gp.maklun_price, p.reasonable_price) AS reasonable_price',
+            'LEFT JOIN global_products gp ON gp.id = p.global_product_id
+            LEFT JOIN product_variants v ON v.id = oi.product_variant_id AND v.product_id = p.product_id AND v.store_id = p.store_id
+            LEFT JOIN global_product_variants gv ON gv.id = v.global_variant_id AND gv.global_product_id = gp.id'
+        ];
+    }
+
     public function getMaklunIn($store_id, $start_date, $end_date) {
+        [$price, $globalJoins] = $this->maklunGlobalPricing();
         $stmt = $this->koneksi->prepare("
         SELECT
             oi.order_item_id, oi.judul, oi.product_id, oi.size, oi.quantity, oi.finishing,
             o.store_id, o.date,
-            COALESCE(p.name, oi.judul) AS product_name, p.unit_type, p.reasonable_price,
+            COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
             s.name AS branch_name
         FROM order_items oi
         JOIN orders o ON o.order_id = oi.order_id
         LEFT JOIN products p ON p.product_id = oi.product_id
+        $globalJoins
         LEFT JOIN categories c ON c.category_id = p.category_id
         LEFT JOIN stores s ON s.store_id = o.store_id
         WHERE oi.maklun = ? AND o.date BETWEEN ? AND ? ORDER BY o.date ASC
@@ -441,16 +456,18 @@ class Report {
     }
 
     public function getMaklunOut($store_id, $start_date, $end_date) {
+        [$price, $globalJoins] = $this->maklunGlobalPricing();
         $stmt = $this->koneksi->prepare("
         SELECT
             oi.order_item_id, oi.judul, oi.maklun, oi.product_id, oi.size, oi.quantity, oi.finishing,
             o.date,
-            COALESCE(p.name, oi.judul) AS product_name, p.unit_type, p.reasonable_price,
+            COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
             s.name AS branch_name
         FROM order_items oi
         JOIN orders o ON o.order_id = oi.order_id
         LEFT JOIN products p ON p.product_id = oi.product_id
+        $globalJoins
         LEFT JOIN categories c ON c.category_id = p.category_id
         LEFT JOIN stores s ON s.store_id = oi.maklun
         WHERE o.store_id = ? AND oi.maklun != 0 AND o.date BETWEEN ? AND ? ORDER BY o.date ASC
