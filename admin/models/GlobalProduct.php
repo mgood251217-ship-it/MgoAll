@@ -186,6 +186,31 @@ class GlobalProduct {
         $this->query('INSERT INTO global_product_variants (global_product_id, options_json, combination_key) VALUES (?, ?, ?)', [$product, $json, $key]);
     }
 
+    public function variantSaleSummary($product) {
+        return $this->query('SELECT v.global_variant_id AS id, COUNT(*) AS variant_count,
+                COUNT(DISTINCT v.store_id) AS store_count, MIN(v.price) AS min_price, MAX(v.price) AS max_price
+            FROM product_variants v
+            JOIN products p ON p.product_id=v.product_id AND p.store_id=v.store_id
+            JOIN global_product_variants g ON g.id=v.global_variant_id AND g.global_product_id=p.global_product_id
+            WHERE p.global_product_id=? GROUP BY v.global_variant_id', [$product]);
+    }
+
+    public function linkedSaleVariants($product, $variants) {
+        if (!$variants) return [];
+        $marks=implode(',',array_fill(0,count($variants),'?'));
+        return $this->query("SELECT v.id,v.store_id,v.global_variant_id FROM product_variants v
+            JOIN products p ON p.product_id=v.product_id AND p.store_id=v.store_id
+            JOIN global_product_variants g ON g.id=v.global_variant_id AND g.global_product_id=p.global_product_id
+            WHERE p.global_product_id=? AND v.global_variant_id IN ($marks)
+            ORDER BY v.store_id,v.id FOR UPDATE", array_merge([$product],$variants));
+    }
+
+    public function updateVariantSalePrices($ids, $price) {
+        if (!$ids) return;
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $this->query("UPDATE product_variants SET price=? WHERE id IN ($marks)",array_merge([$price],$ids));
+    }
+
     public function linkProduct($store, $product, $global) {
         // Hubungan varian lama dilepas saat produk dipindahkan ke master lain.
         $this->query('UPDATE product_variants SET global_variant_id = NULL WHERE store_id = ? AND product_id = ?
