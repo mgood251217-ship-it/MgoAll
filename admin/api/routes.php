@@ -16,6 +16,10 @@ $router->add('users', UserController::class, 'index', ['auth']);
 $router->add('update_user', UserController::class, 'update', ['auth']);
 $router->add('get_initial', UserController::class, 'getInitial', ['auth']);
 
+// Notifications
+$router->add('notifications', NotificationController::class, 'index', ['auth']);
+$router->add('read_notification', NotificationController::class, 'read', ['auth']);
+
 // Help Controller
 $router->add('create_help', HelpController::class, 'create', ['auth']);
 $router->add('helps', HelpController::class, 'index', ['auth']);

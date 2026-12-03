@@ -15,6 +15,7 @@ require_once __DIR__ . '/../models/Payment.php';
 require_once __DIR__ . '/../models/Store.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
+require_once __DIR__ . '/NotificationController.php';
 
 class OrderController {
     private $koneksi;
@@ -856,12 +857,36 @@ class OrderController {
             'order_item_id' => $itemId,
             'order_id' => $orderId
         ];
-        if (!$this->orderModel->updateMaklun($data)) {
-            http_response_code(409);
-            send_json_response(false, 'Maklun gagal diperbarui. Muat ulang order dan coba lagi.');
+        $transaction = false;
+        try {
+            $this->koneksi->begin_transaction(); $transaction = true;
+            $current = $this->orderModel->getOrderItem($itemId, $store_id, true);
+            if (!$current || (int)$current['order_id'] !== $orderId || !$this->orderModel->updateMaklun($data)) {
+                throw new InvalidArgumentException('Maklun gagal diperbarui. Muat ulang order dan coba lagi.');
+            }
+            $previous = (int)$current['maklun'];
+            $notified = (new NotificationController($this->koneksi))->maklunReceived((int)$store_id, $targetStore, $orderId, $itemId, $previous);
+            $this->koneksi->commit(); $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            error_log('Maklun assignment: ' . $e->getMessage());
+            http_response_code($e instanceof InvalidArgumentException ? 409 : 500);
+            send_json_response(false, $e instanceof InvalidArgumentException ? $e->getMessage() : 'Maklun gagal disimpan. Coba lagi.');
         }
-        updateOrderTrigger($store_id, $orderId);
-        send_json_response(true, 'Maklun berhasil diperbarui.');
+        $message = 'Maklun berhasil diperbarui.';
+        try {
+            foreach (array_unique([(int)$store_id, $previous, $targetStore]) as $store) {
+                if ($store < 1) continue;
+                $modules = $store === (int)$store_id ? ['orders', 'maklun'] : ['maklun'];
+                if ($notified && $store === $targetStore) $modules[] = 'notifications';
+                updateStoreCache($store, $modules);
+            }
+            updateOrderTrigger($store_id, $orderId);
+        } catch (Throwable $e) {
+            error_log('Maklun assignment cache: ' . $e->getMessage());
+            $message = 'Maklun sudah tersimpan, tetapi cache belum diperbarui. Muat ulang data order.';
+        }
+        send_json_response(true, $message);
     }
 
     public function updateMaklunProcess() {
