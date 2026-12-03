@@ -29,7 +29,39 @@ class NotificationController {
         return true;
     }
 
-    private function describe($row) {
+    // Dipanggil sebelum commit tindakan Center. Cache diperbarui setelah commit.
+    public function centerChanged($code, $store, $administrator, $data = [], $order = null) {
+        if (!in_array($code, ['ORDER_DELETE', 'PAYMENT_UPDATE', 'PAYMENT_DELETE', 'USER_CREATE', 'USER_MOVE', 'STORE_UPDATE', 'PRODUCT_CREATE'], true)) {
+            throw new InvalidArgumentException('Jenis notifikasi Center tidak valid.');
+        }
+        if ((int)$store < 1 || (int)$administrator < 1) throw new InvalidArgumentException('Tujuan atau administrator notifikasi tidak valid.');
+        if (!$this->model->isAvailable() || !$this->model->getType($code)) return false;
+        $data['administrator_id'] = (int)$administrator;
+        $this->model->create($code, (int)$store, null, $order, null, $data);
+        return true;
+    }
+
+    private function centerDetails($data) {
+        $labels = ['nominal' => 'Nominal', 'payment_method' => 'Metode pembayaran', 'date' => 'Tanggal pembayaran'];
+        $lines = [];
+        foreach (($data['changes'] ?? []) as $key => $change) {
+            if (!isset($labels[$key]) || !is_array($change)) continue;
+            $values = [];
+            foreach (['before', 'after'] as $side) {
+                $value = $change[$side] ?? '-';
+                $values[] = $key === 'nominal' ? $this->money($value) : (string)$value;
+            }
+            $lines[] = $labels[$key] . ': ' . implode(' => ', $values);
+        }
+        return implode('; ', $lines);
+    }
+
+    private function money($value) {
+        $number = number_format((float)$value, 2, ',', '.');
+        return 'Rp ' . (str_ends_with($number, ',00') ? substr($number, 0, -3) : $number);
+    }
+
+    private function describe($row, $context = []) {
         $data = json_decode($row['data'] ?? '', true);
         $values = is_array($data) ? array_filter($data, 'is_scalar') : [];
         $maklun = in_array($row['code'], ['MAKLUN_IN', 'MAKLUN_PROCESS'], true);
@@ -42,11 +74,22 @@ class NotificationController {
                 'process' => $this->processLabel($values['process'] ?? '')
             ];
         }
+        if (isset($data['administrator_id'])) {
+            foreach (['administrator', 'user', 'product', 'from_store', 'to_store'] as $key) {
+                $id = (int)($data[$key . '_id'] ?? 0);
+                $values[$key] = $context[$key][$id] ?? ('#' . $id);
+            }
+            $values['nomorator'] = $context['order'][$row['store_id'] . ':' . $row['order_id']] ?? ('#' . $row['order_id']);
+            $values['nominal'] = $this->money($data['nominal'] ?? 0);
+            $values['details'] = $this->centerDetails($data);
+        }
         $replacements = [];
         foreach ($values as $key => $value) $replacements['{' . $key . '}'] = (string)$value;
+        $message = strtr($row['message_template'], $replacements);
+        if (!empty($data['information']) && is_string($data['information'])) $message .= "\nKeterangan: " . $data['information'];
         return [
             'id' => (int)$row['id'], 'code' => $row['code'], 'title' => $row['title'],
-            'message' => strtr($row['message_template'], $replacements),
+            'message' => $message,
             'created_at' => $row['created_at'], 'read_at' => $row['read_at'],
             'order_date' => $row['order_date'] ? substr($row['order_date'], 0, 10) : null,
             'active' => $maklun && (bool)$row['active']
@@ -64,8 +107,9 @@ class NotificationController {
         sendMgoNotificationHeaders();
         $rows = $this->model->listing((int)$store_id, $before, 30);
         $more = count($rows) > 30; $rows = array_slice($rows, 0, 30);
+        $context = $this->model->centerContext($rows);
         return array_merge($this->model->summary((int)$store_id), [
-            'available' => true, 'items' => array_map([$this, 'describe'], $rows),
+            'available' => true, 'items' => array_map(function ($row) use ($context) { return $this->describe($row, $context); }, $rows),
             'next_cursor' => $more ? (int)end($rows)['id'] : null
         ]);
     }

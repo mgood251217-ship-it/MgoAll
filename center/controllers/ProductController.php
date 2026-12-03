@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../admin/controllers/NotificationController.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../../admin/functions/productPrices.php';
 require_once __DIR__ . '/../../admin/functions/productStock.php';
@@ -1551,6 +1552,7 @@ class ProductController {
             $stmt->execute(); $productId = (int)$this->koneksi->insert_id; $stmt->close();
             saveStockTracking($this->koneksi, 'products', $productId, $_POST);
             $history->record($productId, (int)$admin['administrator_id']);
+            $notified = (new NotificationController($this->koneksi))->centerChanged('PRODUCT_CREATE', $storeId, (int)$admin['administrator_id'], ['product_id' => $productId]);
             $this->koneksi->commit(); $transaction = false; $saved = true;
             $_SESSION['swal_success'] = 'Produk berhasil ditambahkan.';
         } catch (Throwable $e) {
@@ -1560,7 +1562,7 @@ class ProductController {
             error_log('Add product: ' . $e->getMessage());
         } finally { mysqli_report($report); }
         if ($saved) try {
-            require_once __DIR__ . '/../functions/cacheHelper.php'; updateStoreCache($storeId, 'products');
+            require_once __DIR__ . '/../functions/cacheHelper.php'; updateStoreCache($storeId, $notified ? ['products', 'notifications'] : ['products']);
         } catch (Throwable $e) {
             error_log('Add product cache: ' . $e->getMessage());
             unset($_SESSION['swal_success']); $_SESSION['swal_error'] = 'Produk sudah ditambahkan, tetapi cache gagal diperbarui. Gunakan Update Cache.';

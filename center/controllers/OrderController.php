@@ -240,10 +240,10 @@ class OrderController {
             $this->koneksi->query("DELETE FROM order_items WHERE order_id = $order_id");
             $this->koneksi->query("DELETE FROM orders WHERE order_id = $order_id");
 
+            $notified = (new NotificationController($this->koneksi))->centerChanged('ORDER_DELETE', (int)$order['store_id'], $administrator_id, ['information' => $keterangan], $order_id);
             $this->koneksi->commit();
 
-            updateStoreCache($order['store_id'], 'orders');
-            updateStoreCache($order['store_id'], 'activities');
+            updateStoreCache($order['store_id'], $notified ? ['orders', 'activities', 'notifications'] : ['orders', 'activities']);
             updateOrderTrigger($order['store_id'], $order_id);
 
             echo json_encode(['success' => true, 'message' => 'Order berhasil dihapus']);

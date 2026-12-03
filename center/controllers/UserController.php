@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../admin/controllers/NotificationController.php';
 require_once __DIR__ . '/AdministratorAccessController.php';
 require_once __DIR__ . '/../../admin/models/User.php';
 require_once __DIR__ . '/../../admin/functions/userProduction.php';
@@ -201,13 +202,28 @@ class UserController {
             $stmt = $this->koneksi->prepare("INSERT INTO users ($columns) VALUES ($placeholders)");
             $stmt->bind_param($types, ...$params);
 
-            if ($stmt->execute()) {
-                updateStoreCache($store_id, 'users');
+            $saved = $transaction = false;
+            try {
+                $this->koneksi->begin_transaction(); $transaction = true;
+                if (!$stmt->execute()) throw new RuntimeException('User gagal disimpan.');
+                $userId = (int)$this->koneksi->insert_id;
+                $administratorId = (int)startEnk('dek', $_SESSION['admin_logged_in']['administrator_id']);
+                $notified = (new NotificationController($this->koneksi))->centerChanged('USER_CREATE', (int)$store_id, $administratorId, ['user_id' => $userId]);
+                if (!$this->koneksi->commit()) throw new RuntimeException('User gagal disimpan.');
+                $transaction = false; $saved = true;
                 $_SESSION['swal_success'] = "User berhasil ditambahkan.";
-            } else {
-                $_SESSION['swal_error'] = "Gagal menyimpan data: " . $stmt->error;
+            } catch (Throwable $e) {
+                if ($transaction) $this->koneksi->rollback();
+                error_log('Add user: ' . $e->getMessage());
+                $_SESSION['swal_error'] = "Gagal menyimpan user. Perubahan dibatalkan.";
+            } finally { $stmt->close(); }
+            if ($saved) try {
+                updateStoreCache($store_id, $notified ? ['users', 'notifications'] : ['users']);
+            } catch (Throwable $e) {
+                error_log('Add user cache: ' . $e->getMessage());
+                unset($_SESSION['swal_success']);
+                $_SESSION['swal_error'] = 'User sudah ditambahkan, tetapi cache belum diperbarui. Gunakan Update Cache.';
             }
-            $stmt->close();
         } else {
             $_SESSION['swal_error'] = "Pastikan semua field wajib diisi.";
         }
@@ -355,33 +371,46 @@ class UserController {
 
     public function changeStore() {
         require_once __DIR__ . '/../functions/cacheHelper.php';
-        
-        $user_id = $_POST['user_id'] ?? null;
-        $store_id = $_POST['store_id'] ?? null;
-
-        if ($user_id && $store_id) {
-            $stmtGet = $this->koneksi->prepare("SELECT store_id FROM users WHERE user_id = ?");
-            $stmtGet->bind_param("i", $user_id);
-            $stmtGet->execute();
-            $old_store_id = $stmtGet->get_result()->fetch_assoc()['store_id'] ?? null;
-            $stmtGet->close();
-
-            $stmt = $this->koneksi->prepare("UPDATE users SET store_id = ? WHERE user_id = ?");
-            $stmt->bind_param("ii", $store_id, $user_id);
-            
-            if ($stmt->execute()) {
-                updateStoreCache($store_id, 'users');
-                if ($old_store_id && $old_store_id != $store_id) {
-                    updateStoreCache($old_store_id, 'users');
-                }
-                echo "OK";
-            } else {
-                echo "Error: " . $this->koneksi->error;
+        $userId = (int)($_POST['user_id'] ?? 0);
+        $storeId = (int)($_POST['store_id'] ?? 0);
+        if ($userId < 1 || $storeId < 1) { echo 'Data tidak valid'; exit; }
+        $transaction = false;
+        try {
+            $this->koneksi->begin_transaction(); $transaction = true;
+            $stmt = $this->koneksi->prepare('SELECT store_id FROM users WHERE user_id = ? FOR UPDATE');
+            $stmt->bind_param('i', $userId); $stmt->execute(); $user = $stmt->get_result()->fetch_assoc(); $stmt->close();
+            if (!$user) throw new InvalidArgumentException('User tidak ditemukan.');
+            $oldStore = (int)$user['store_id'];
+            $stmt = $this->koneksi->prepare('SELECT store_id FROM stores WHERE store_id = ?');
+            $stmt->bind_param('i', $storeId); $stmt->execute(); $store = $stmt->get_result()->fetch_assoc(); $stmt->close();
+            if (!$store) throw new InvalidArgumentException('Toko tujuan tidak ditemukan.');
+            $notified = false;
+            if ($oldStore !== $storeId) {
+                $stmt = $this->koneksi->prepare('UPDATE users SET store_id = ? WHERE user_id = ?');
+                $stmt->bind_param('ii', $storeId, $userId);
+                if (!$stmt->execute()) throw new RuntimeException('User gagal dipindahkan.');
+                $stmt->close();
+                $administratorId = (int)startEnk('dek', $_SESSION['admin_logged_in']['administrator_id']);
+                $notifications = new NotificationController($this->koneksi);
+                $data = ['user_id' => $userId, 'from_store_id' => $oldStore, 'to_store_id' => $storeId];
+                $notified = $notifications->centerChanged('USER_MOVE', $storeId, $administratorId, $data);
+                if ($oldStore > 0) $notifications->centerChanged('USER_MOVE', $oldStore, $administratorId, $data);
             }
-            $stmt->close();
-        } else {
-            echo "Data tidak valid";
+            if (!$this->koneksi->commit()) throw new RuntimeException('Perpindahan user gagal disimpan.');
+            $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            error_log('Move user: ' . $e->getMessage());
+            echo 'Error: ' . ($e instanceof InvalidArgumentException ? $e->getMessage() : 'User gagal dipindahkan. Perubahan dibatalkan.'); exit;
         }
-        exit;
+        if ($oldStore !== $storeId) try {
+            foreach (array_unique([$oldStore, $storeId]) as $id) {
+                if ($id > 0) updateStoreCache($id, $notified ? ['users', 'notifications'] : ['users']);
+            }
+        } catch (Throwable $e) {
+            error_log('Move user cache: ' . $e->getMessage());
+            echo 'Error: User sudah dipindahkan, tetapi cache belum diperbarui. Gunakan Update Cache.'; exit;
+        }
+        echo 'OK'; exit;
     }
 }
