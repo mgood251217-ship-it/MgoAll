@@ -52,7 +52,9 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="<?= $data['tab'] === 'prices' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'prices']) ?>">Tarif Maklun &amp; Kegagalan</a>
         <a class="<?= $data['tab'] === 'links' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'links']) ?>">Hubungkan Produk Lokal</a>
+        <a class="<?= $data['tab'] === 'import' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'import', 'global_id' => 0, 'product_id' => 0]) ?>">Ambil dari Toko</a>
     </div>
+    <?php if ($data['tab'] !== 'import'): ?>
     <div class="filter-card">
         <form method="get" action="<?= $escape($path) ?>" class="filter-form">
             <?php $hidden(['global_category', 'global_id']); ?>
@@ -76,7 +78,9 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         </form>
     </div>
 
-    <?php if ($data['tab'] !== 'links'): ?>
+    <?php endif; ?>
+
+    <?php if ($data['tab'] === 'prices'): ?>
         <?php if ($global): ?>
             <div class="filter-card">
                 <h3><?= $escape($global['name']) ?></h3>
@@ -240,6 +244,60 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
             <?php endif; ?>
             <?php if (!$creating): ?><a class="btn-secondary-custom mt-3" href="<?= $url(['global_id' => 0, 'create' => 1]) ?>">Tambah Produk Global</a><?php endif; ?>
         </details>
+    <?php elseif ($data['tab'] === 'import'): ?>
+        <div class="filter-card">
+            <h3>Ambil Produk dari Toko</h3>
+            <form method="get" action="<?= $escape($path) ?>" class="filter-form">
+                <input type="hidden" name="tab" value="import"><input type="hidden" name="global_id" value="0">
+                <div class="form-group"><label for="importGlobalStore">Toko sumber</label>
+                    <select id="importGlobalStore" name="store_id" class="form-control" onchange="this.form.elements.local_category.selectedIndex=0;this.form.elements.product_id.value='0';this.form.submit()">
+                        <?php foreach ($data['stores'] as $store): ?><option value="<?= (int)$store['store_id'] ?>" <?= (int)$store['store_id'] === $data['store'] ? 'selected' : '' ?>><?= $escape($store['name']) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group"><label for="importGlobalCategory">Kategori sumber</label>
+                    <select id="importGlobalCategory" name="local_category" class="form-control" onchange="this.form.elements.product_id.value='0';this.form.submit()">
+                        <?php foreach ($data['localCategories'] as $category): ?><option value="<?= $escape($category) ?>" <?= $category === $data['localCategory'] ? 'selected' : '' ?>><?= $escape($category ?: 'Tanpa Kategori') ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1"><label for="importGlobalProduct">Produk sumber yang belum terhubung</label>
+                    <select id="importGlobalProduct" name="product_id" class="form-control" onchange="this.form.submit()">
+                        <option value="0">Pilih produk sumber</option>
+                        <?php foreach ($data['localOptions'] as $row): ?>
+                            <?php if (empty($row['global_product_id'])): ?><option value="<?= (int)$row['product_id'] ?>" <?= (int)$row['product_id'] === $data['product'] ? 'selected' : '' ?>><?= $escape('#' . $row['product_id'] . ' - ' . $row['name'] . ' (' . $row['unit_type'] . ')') ?></option><?php endif; ?>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </form>
+        </div>
+        <?php if ($data['importSource']): ?>
+            <?php $source = $data['importSource']; ?>
+            <div class="filter-card">
+                <h3><?= $escape($source['name']) ?></h3>
+                <p><?= $escape(($source['category'] ?: 'Tanpa Kategori') . ' / ' . GlobalProductController::unit($source['unit_type'])) ?><br>Kelola stok: <?= tracksStock($source) ? 'Stok terbatas' : 'Tanpa batas' ?></p>
+                <p>Tarif maklun dan kegagalan pada master baru dimulai dari <strong>0</strong>. Produk sumber dan variannya otomatis dihubungkan.</p>
+                <?php if ($data['localVariants']): ?>
+                    <div class="table-scroll mb-3"><table class="table-modern">
+                        <thead><tr><th>Varian yang diambil</th><th>Harga jual sumber</th></tr></thead>
+                        <tbody><?php foreach ($data['localVariants'] as $variant): ?><tr><td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td><td><?= format_rupiah($variant['price']) ?></td></tr><?php endforeach; ?></tbody>
+                    </table></div>
+                <?php else: ?><p>Produk sumber tidak memiliki varian.</p><?php endif; ?>
+                <?php if (!empty($source['global_product_id'])): ?>
+                    <p>Produk sumber sudah memiliki hubungan global. Kelola melalui tab Hubungkan Produk Lokal.</p>
+                <?php elseif ($data['importDuplicate']): ?>
+                    <p>Produk global dengan nama, kategori, dan satuan yang sama sudah ada: <strong><?= $escape($data['importDuplicate']['name']) ?></strong>.</p>
+                    <a class="btn-secondary-custom" href="<?= $url(['tab' => 'links', 'global_id' => $data['importDuplicate']['id'], 'global_category' => $data['importDuplicate']['category']]) ?>">Hubungkan ke Produk Global Ini</a>
+                <?php elseif (!$data['globalStockTrackingReady']): ?><p>Siapkan pengaturan kelola stok produk global terlebih dahulu.</p>
+                <?php else: ?>
+                    <form method="post" action="<?= $escape($action) ?>">
+                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="import_product">
+                        <input type="hidden" name="tab" value="import"><input type="hidden" name="global_id" value="0">
+                        <input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>"><input type="hidden" name="product_id" value="<?= (int)$data['product'] ?>">
+                        <input type="hidden" name="local_category" value="<?= $escape($data['localCategory']) ?>">
+                        <button type="submit" class="btn-primary-custom">Tambahkan Produk dan Varian ke Global</button>
+                    </form>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
     <?php else: ?>
         <div class="filter-card">
             <form method="get" action="<?= $escape($path) ?>" class="filter-form">
