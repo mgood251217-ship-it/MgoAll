@@ -110,6 +110,13 @@ class GlobalProduct {
             WHERE p.store_id = ? ORDER BY c.name, p.name, p.product_id' . ($lock ? ' FOR UPDATE' : ''), [$store]);
     }
 
+    public function localProduct($store, $product) {
+        $rows = $this->query("SELECT p.product_id, p.name, p.unit_type, p.global_product_id, COALESCE(c.name, '') AS category
+            FROM products p LEFT JOIN categories c ON c.category_id = p.category_id AND c.store_id = p.store_id
+            WHERE p.store_id = ? AND p.product_id = ?", [$store, $product]);
+        return $rows[0] ?? null;
+    }
+
     public function localVariants($store, $product = 0, $lock = false) {
         return $this->query('SELECT id, product_id, options_json, global_variant_id FROM product_variants
             WHERE store_id = ? AND (? = 0 OR product_id = ?) ORDER BY id' . ($lock ? ' FOR UPDATE' : ''), [$store, $product, $product]);

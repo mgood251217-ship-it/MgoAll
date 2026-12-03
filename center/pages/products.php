@@ -43,6 +43,7 @@ $_SESSION['product_finishing_csrf'] = $_SESSION['product_finishing_csrf'] ?? bin
 $_SESSION['product_copy_csrf'] = $_SESSION['product_copy_csrf'] ?? bin2hex(random_bytes(32));
 $_SESSION['finishing_copy_csrf'] = $_SESSION['finishing_copy_csrf'] ?? bin2hex(random_bytes(32));
 $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_bytes(32));
+$_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(random_bytes(32));
 ?>
 
 
@@ -253,6 +254,9 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
                                     data-bs-toggle="modal" data-bs-target="#productFinishingsModal" <?= !$data['finishing_settings_ready'] ? 'disabled title="Jalankan SQL migrate_product_finishing_ids.sql terlebih dahulu"' : '' ?>
                                     data-id="<?= (int)$row['product_id'] ?>" data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') ?>"
                                     >Atur Finishing</button>
+                                <?php if ($administratorAccess->isAll() && $data['global_products_ready']): ?>
+                                    <button type="button" class="btn-action btn-kelola btn-open" data-bs-toggle="modal" data-bs-target="#globalProductLinkModal" data-id="<?= (int)$row['product_id'] ?>"><?= $globalProduct ? 'Ubah hubungan' : 'Hubungkan' ?></button>
+                                <?php endif; ?>
                                 </div>
                             </td>
                         </tr>
@@ -440,6 +444,48 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
         </table>
     </div>
 </div>
+
+<?php if ($administratorAccess->isAll() && $data['global_products_ready']): ?>
+<div class="modal fade" id="globalProductLinkModal" tabindex="-1" aria-labelledby="globalProductLinkTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form class="modal-content modal-content-custom" method="post" action="/action?action=save_global_product" id="globalProductLinkForm">
+            <?= $returnInputs ?>
+            <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['global_product_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="command" value="link">
+            <input type="hidden" name="return_to" value="products">
+            <input type="hidden" name="store_id" value="<?= (int)$data['current_store_id'] ?>">
+            <input type="hidden" name="product_id">
+            <div class="modal-header modal-header-custom">
+                <h5 class="modal-title-custom" id="globalProductLinkTitle">Hubungkan Produk Global</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body modal-body-custom">
+                <p id="globalLinkProductName"></p>
+                <p id="globalLinkMessage" role="status"></p>
+                <div class="mb-3">
+                    <label for="globalLinkCategory" class="form-label-custom">Kategori global</label>
+                    <select id="globalLinkCategory" class="form-control-custom form-select" disabled></select>
+                </div>
+                <div class="mb-3">
+                    <label for="globalLinkProduct" class="form-label-custom">Produk global</label>
+                    <select id="globalLinkProduct" name="global_id" class="form-control-custom form-select" required disabled></select>
+                </div>
+                <div id="globalLinkVariants" hidden>
+                    <p>Varian kosong mengikuti harga dasar produk global.</p>
+                    <div class="table-scroll"><table class="table-modern global-link-variants-table">
+                        <thead><tr><th>Varian produk</th><th>Varian global</th></tr></thead>
+                        <tbody id="globalLinkVariantRows"></tbody>
+                    </table></div>
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-custom">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn-primary-custom" id="globalLinkSubmit" disabled>Simpan Hubungan</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
 <div class="modal fade" id="modalTambahKategori" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -964,6 +1010,116 @@ $_SESSION['product_add_csrf'] = $_SESSION['product_add_csrf'] ?? bin2hex(random_
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const globalLinkModal = document.getElementById('globalProductLinkModal');
+    if (globalLinkModal) {
+        const form = document.getElementById('globalProductLinkForm');
+        const category = document.getElementById('globalLinkCategory');
+        const product = document.getElementById('globalLinkProduct');
+        const message = document.getElementById('globalLinkMessage');
+        const variantWrap = document.getElementById('globalLinkVariants');
+        const variantRows = document.getElementById('globalLinkVariantRows');
+        const submit = document.getElementById('globalLinkSubmit');
+        let state = null, request = null, sequence = 0, ready = false;
+        const unit = value => ({M2: 'M', CM2: 'CM', '~': 'PCS'}[String(value).trim().toUpperCase()] || String(value).trim().toUpperCase());
+        const optionsKey = json => JSON.stringify(Object.entries(JSON.parse(json)).map(([key, value]) => [key.trim().replace(/\s+/g, ' ').toUpperCase(), String(value).trim().replace(/\s+/g, ' ').toUpperCase()]).sort((a, b) => a[0].localeCompare(b[0])));
+        const label = json => Object.values(JSON.parse(json)).join(' / ');
+        function renderVariants(variants, globalId) {
+            variantRows.replaceChildren();
+            const locals = state.local_variants;
+            variantWrap.hidden = !globalId || !locals.length;
+            if (!globalId) return;
+            locals.forEach(local => {
+                const row = document.createElement('tr');
+                const name = document.createElement('td');
+                name.textContent = label(local.options_json);
+                const cell = document.createElement('td');
+                const select = document.createElement('select');
+                select.className = 'form-control-custom form-select';
+                select.name = `variant_links[${local.id}]`;
+                select.setAttribute('aria-label', `Varian global untuk ${name.textContent}`);
+                select.add(new Option('Ikuti harga dasar produk global', ''));
+                variants.forEach(variant => select.add(new Option(label(variant.options_json), variant.id)));
+                if (String(globalId) === String(state.local.global_product_id || 0)) {
+                    select.value = variants.some(v => String(v.id) === String(local.global_variant_id)) ? String(local.global_variant_id) : '';
+                } else {
+                    const matches = variants.filter(v => optionsKey(v.options_json) === optionsKey(local.options_json));
+                    select.value = matches.length === 1 ? String(matches[0].id) : '';
+                }
+                cell.append(select); row.append(name, cell); variantRows.append(row);
+            });
+        }
+        function renderProducts(selected = '') {
+            product.replaceChildren(new Option('Pilih produk global', ''));
+            if (Number(state.local.global_product_id) > 0) product.add(new Option('Lepaskan hubungan', '0'));
+            state.globals.filter(global => global.category === category.value && unit(global.unit_type) === unit(state.local.unit_type)).forEach(global => {
+                product.add(new Option(`${global.name} (${global.unit_type})`, global.id));
+            });
+            product.value = selected;
+            product.disabled = false;
+            variantWrap.hidden = true; variantRows.replaceChildren(); ready = false; submit.disabled = true;
+        }
+        async function load(globalId) {
+            if (request) request.abort();
+            request = new AbortController();
+            const ticket = ++sequence;
+            ready = false; submit.disabled = true; product.disabled = true; category.disabled = true;
+            variantRows.replaceChildren(); variantWrap.hidden = true;
+            message.textContent = 'Memuat pilihan produk global...'; message.style.color = 'var(--color-text-muted)';
+            try {
+                const query = new URLSearchParams({action: 'get_global_product_links', store_id: form.elements.store_id.value, product_id: form.elements.product_id.value});
+                if (globalId !== undefined) query.set('global_id', globalId);
+                const response = await fetch('/action?' + query, {signal: request.signal});
+                const result = await response.json();
+                if (ticket !== sequence) return;
+                if (!response.ok || !result.success) throw new Error(result.message || 'Pilihan produk global gagal dimuat.');
+                if (!state) {
+                    state = result.data;
+                    document.getElementById('globalLinkProductName').textContent = `${state.local.name} (${state.local.unit_type})`;
+                    const globals = state.globals.filter(global => unit(global.unit_type) === unit(state.local.unit_type));
+                    const categories = [...new Set(globals.map(global => global.category))];
+                    category.replaceChildren(...categories.map(value => new Option(value || 'Tanpa Kategori', value)));
+                    const selected = globals.find(global => String(global.id) === String(state.global_id));
+                    category.value = selected ? selected.category : (categories.includes(state.local.category) ? state.local.category : (categories[0] || ''));
+                    renderProducts(selected ? String(selected.id) : '');
+                }
+                category.disabled = false; product.disabled = false;
+                renderVariants(result.data.variants, Number(product.value));
+                ready = product.value !== ''; submit.disabled = !ready;
+                message.textContent = product.options.length > 1 ? '' : 'Belum ada produk global dengan satuan yang sesuai.';
+            } catch (error) {
+                if (error.name === 'AbortError' || ticket !== sequence) return;
+                message.textContent = error.message || 'Pilihan produk global gagal dimuat. Coba buka kembali.';
+                message.style.color = 'var(--color-danger)';
+                category.disabled = !state; product.disabled = !state;
+            }
+        }
+        globalLinkModal.addEventListener('show.bs.modal', event => {
+            form.reset(); delete form.dataset.busy; state = null;
+            form.elements.product_id.value = event.relatedTarget.dataset.id;
+            document.getElementById('globalLinkProductName').textContent = '';
+            category.replaceChildren(); product.replaceChildren(); submit.textContent = 'Simpan Hubungan';
+            load();
+        });
+        globalLinkModal.addEventListener('hide.bs.modal', () => {
+            if (request) request.abort(); sequence++; ready = false;
+        });
+        category.addEventListener('change', () => {
+            renderProducts(); message.textContent = '';
+        });
+        product.addEventListener('change', () => {
+            if (product.value === '0') {
+                if (request) request.abort(); sequence++;
+                variantRows.replaceChildren(); variantWrap.hidden = true; message.textContent = '';
+                ready = true; submit.disabled = false;
+            } else if (product.value) load(product.value);
+            else { ready = false; submit.disabled = true; variantRows.replaceChildren(); variantWrap.hidden = true; }
+        });
+        form.addEventListener('submit', event => {
+            if (!ready || form.dataset.busy || !form.reportValidity()) { event.preventDefault(); return; }
+            form.dataset.busy = '1'; submit.disabled = true; submit.textContent = 'Menyimpan...';
+        });
+    }
+
     const migrateFinishingForm = document.getElementById('migrateFinishingForm');
     const migrationFinishingTarget = document.getElementById('migrationFinishingTarget');
     document.getElementById('migrateFinishingModal').addEventListener('show.bs.modal', event => {
