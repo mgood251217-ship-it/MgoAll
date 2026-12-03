@@ -155,6 +155,31 @@ class GlobalProductController {
         return $message;
     }
 
+    public function getLinkOptions() {
+        if (!$this->canView()) { http_response_code(403); send_json_response(false, 'Halaman ini hanya untuk akun dengan akses ALL.'); }
+        try {
+            $store = filter_var($_GET['store_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $product = filter_var($_GET['product_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!$store || !$product) throw new InvalidArgumentException('Pilihan toko atau produk tidak valid.');
+            if (!$this->model->isAvailable()) throw new InvalidArgumentException('Skema Produk Global belum tersedia.');
+            $local = $this->model->localProduct($store, $product);
+            if (!$local) throw new InvalidArgumentException('Produk lokal tidak ditemukan pada toko ini.');
+            $globals = $this->model->all();
+            $globalId = filter_var($_GET['global_id'] ?? ($local['global_product_id'] ?? 0), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($globalId === false) throw new InvalidArgumentException('Pilihan produk global tidak valid.');
+            if (!in_array($globalId, array_map('intval', array_column($globals, 'id')), true)) $globalId = 0;
+            send_json_response(true, 'Pilihan produk global', [
+                'local' => $local, 'globals' => $globals, 'global_id' => $globalId,
+                'local_variants' => $this->model->localVariants($store, $product),
+                'variants' => $globalId ? $this->model->variants($globalId) : []
+            ]);
+        } catch (Throwable $e) {
+            http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
+            if (!$e instanceof InvalidArgumentException) error_log('Global product links: ' . $e->getMessage());
+            send_json_response(false, $e instanceof InvalidArgumentException ? $e->getMessage() : 'Pilihan produk global belum dapat dimuat. Coba lagi.');
+        }
+    }
+
     public function save() {
         if (!$this->canView()) { http_response_code(403); exit('Halaman ini hanya untuk akun dengan akses ALL.'); }
         $transaction = $saved = false;
@@ -227,7 +252,7 @@ class GlobalProductController {
                     $locals = array_column($this->model->localProducts($store, true), null, 'product_id');
                     if (!isset($locals[$product])) throw new InvalidArgumentException('Produk lokal tidak ditemukan pada toko ini.');
                     if ($globalId && self::unit($locals[$product]['unit_type']) !== self::unit($globals[$globalId]['unit_type'])) throw new InvalidArgumentException('Satuan produk lokal dan global berbeda.');
-                    $variants = array_column($this->model->variants($globalId), null, 'id');
+                    $variants = array_column($globalId ? $this->model->variants($globalId) : [], null, 'id');
                     $links = $_POST['variant_links'] ?? [];
                     if (!is_array($links)) throw new InvalidArgumentException('Hubungan varian tidak valid.');
                     $localVariants = $this->model->localVariants($store, $product, true);
@@ -262,6 +287,20 @@ class GlobalProductController {
             }
         }
         $base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+        if ($command === 'link' && ($_POST['return_to'] ?? '') === 'products') {
+            if (!empty($_SESSION['global_product_error'])) $_SESSION['swal_error'] = $_SESSION['global_product_error'];
+            else $_SESSION['swal_success'] = $_SESSION['global_product_success'] ?? 'Hubungan produk global berhasil disimpan.';
+            unset($_SESSION['global_product_error'], $_SESSION['global_product_success']);
+            $filters = is_array($_POST['return_filters'] ?? null) ? $_POST['return_filters'] : [];
+            header('Location: ' . ($base !== '' ? '/' . $base : '') . '/products?' . http_build_query([
+                'store_id' => $store,
+                'category_id' => max(0, (int)($filters['category_id'] ?? 0)),
+                'search' => is_string($filters['search'] ?? null) ? $filters['search'] : '',
+                'limit' => max(1, (int)($filters['limit'] ?? 25)),
+                'page' => max(1, (int)($filters['page'] ?? 1))
+            ]));
+            exit;
+        }
         $returnCategory = $command === 'save' && isset($category) ? $category : ($_POST['global_category'] ?? ($globals[$globalId]['category'] ?? ''));
         header('Location: ' . ($base !== '' ? '/' . $base : '') . '/global-products?' . http_build_query([
             'tab' => $_POST['tab'] ?? 'prices', 'global_category' => is_string($returnCategory) ? $returnCategory : '',
