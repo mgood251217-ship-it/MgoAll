@@ -128,6 +128,32 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     <button type="submit" class="btn-primary-custom">Simpan Harga</button>
                 </form>
             </div>
+            <?php if ($data['variants']): ?>
+                <details class="filter-card">
+                    <summary>Harga Jual Varian Semua Cabang</summary>
+                    <p class="mt-3">Centang varian yang harganya ingin disamakan. Harga baru diterapkan ke seluruh varian cabang yang terhubung.</p>
+                    <form method="post" action="<?= $escape($action) ?>" id="globalVariantSaleForm">
+                        <?php $hidden(); ?>
+                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="variant_sale_prices">
+                        <div class="table-scroll mb-3"><table class="table-modern">
+                            <thead><tr><th>Ubah</th><th>Varian</th><th>Harga saat ini</th><th>Terhubung</th><th>Harga baru</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($data['variants'] as $variant): ?>
+                                <?php $sales = $data['variantSales'][$variant['id']] ?? null; $samePrice = $sales && (string)$sales['min_price'] === (string)$sales['max_price']; ?>
+                                <tr>
+                                    <td class="product-selection-cell"><label class="product-selection-hit"><input type="checkbox" class="form-check-input" name="sale_variant_ids[]" value="<?= (int)$variant['id'] ?>" data-price-input="variantSalePrice<?= (int)$variant['id'] ?>" aria-label="Ubah harga <?= $escape(GlobalProductController::label($variant['options_json'])) ?>" <?= !$sales ? 'disabled' : '' ?>></label></td>
+                                    <td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
+                                    <td><?= $sales ? $escape(format_rupiah($sales['min_price']) . ($samePrice ? '' : ' - ' . format_rupiah($sales['max_price']))) : '-' ?></td>
+                                    <td><?= $sales ? (int)$sales['variant_count'] . ' varian / ' . (int)$sales['store_count'] . ' cabang' : 'Belum terhubung' ?></td>
+                                    <td><input type="number" class="form-control" id="variantSalePrice<?= (int)$variant['id'] ?>" name="variant_sale_prices[<?= (int)$variant['id'] ?>]" value="<?= $samePrice ? $escape($sales['min_price']) : '' ?>" placeholder="Harga jual baru" min="0.01" max="9999999999999.99" step="0.01" disabled></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table></div>
+                        <button type="submit" class="btn-primary-custom" id="saveGlobalVariantSales" disabled>Terapkan Harga ke Semua Cabang</button>
+                    </form>
+                </details>
+            <?php endif; ?>
         <?php elseif (!$creating): ?>
             <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun dan harga kegagalan.</div>
         <?php endif; ?>
@@ -151,7 +177,24 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                         </select>
                         <?php if (!$data['globalStockTrackingReady']): ?><small>Jalankan <code>center/utils/global_product_stock.sql</code> untuk menyiapkan kelola stok global dari toko 5.</small><?php endif; ?>
                     </div>
-                    <div class="form-group mb-3"><label for="globalVariantName">Tambah pilihan varian (opsional)</label><input id="globalVariantName" name="variant_name" class="form-control" maxlength="240" placeholder="Contoh: PREMIUM ATASAN"></div>
+                    <details class="mb-3">
+                        <summary>Tambah pilihan varian (opsional)</summary>
+                        <p class="small mt-3">Isi satu kombinasi, misalnya MODEL = REGULAR dan PILIHAN = ATASAN. Setelah disimpan, hubungkan ke varian cabang.</p>
+                        <div id="globalVariantOptionRows" class="d-flex flex-column gap-2 mb-3"></div>
+                        <button type="button" id="addGlobalVariantOption" class="btn-secondary-custom">Tambah Baris Pilihan</button>
+                        <p class="small mt-3">JSON: <code id="globalVariantJsonPreview">{}</code></p>
+                        <datalist id="globalVariantOptionNames">
+                            <?php foreach (array_keys($data['variantChoices']) as $optionName): ?><option value="<?= $escape($optionName) ?>"><?php endforeach; ?>
+                        </datalist>
+                        <script type="application/json" id="globalVariantChoices"><?= json_encode($data['variantChoices'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+                        <template id="globalVariantOptionTemplate">
+                            <div class="filter-form" data-variant-option-row>
+                                <div class="form-group" style="flex:1"><label>Nama pilihan</label><input name="variant_option_names[]" class="form-control" list="globalVariantOptionNames" maxlength="120" placeholder="MODEL" style="text-transform:uppercase"></div>
+                                <div class="form-group" style="flex:1"><label>Nilai</label><input name="variant_option_values[]" class="form-control" maxlength="240" placeholder="REGULAR" style="text-transform:uppercase"><datalist></datalist></div>
+                                <button type="button" class="btn-secondary-custom" data-remove-option>Hapus Baris</button>
+                            </div>
+                        </template>
+                    </details>
                     <?php if ($global): ?>
                         <div class="mb-3" id="globalSaveScope">
                             <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah produk global saja</label>
@@ -278,5 +321,81 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     scope.addEventListener('change', updateFields);
     fields.addEventListener('change', updateFields);
     updateFields();
+})();
+</script>
+
+<script>
+(() => {
+    const form = document.getElementById('globalVariantSaleForm');
+    if (!form) return;
+    const checks = [...form.querySelectorAll('[data-price-input]')];
+    const button = document.getElementById('saveGlobalVariantSales');
+    function update() {
+        checks.forEach(check => {
+            const input = document.getElementById(check.dataset.priceInput);
+            input.disabled = !check.checked || check.disabled;
+            input.required = !input.disabled;
+        });
+        button.disabled = !checks.some(check => check.checked && !check.disabled);
+    }
+    form.addEventListener('change', update);
+    update();
+})();
+</script>
+
+<script>
+(() => {
+    const rows = document.getElementById('globalVariantOptionRows');
+    if (!rows) return;
+    const template = document.getElementById('globalVariantOptionTemplate');
+    const add = document.getElementById('addGlobalVariantOption');
+    const preview = document.getElementById('globalVariantJsonPreview');
+    const choices = JSON.parse(document.getElementById('globalVariantChoices').textContent);
+    const normalize = value => value.trim().replace(/\s+/g, ' ').toUpperCase();
+    let sequence = 0;
+    function update() {
+        const options = Object.create(null);
+        const seen = new Set();
+        [...rows.children].forEach(row => {
+            const name = row.querySelector('[name="variant_option_names[]"]');
+            const value = row.querySelector('[name="variant_option_values[]"]');
+            const key = normalize(name.value), text = normalize(value.value);
+            name.required = !!text;
+            value.required = !!key;
+            name.setCustomValidity(key && seen.has(key) ? 'Nama pilihan tidak boleh berulang.' : '');
+            if (key) seen.add(key);
+            if (key && text) options[key] = text;
+            row.querySelector('datalist').replaceChildren(...(choices[key] || []).map(choice => new Option(choice, choice)));
+        });
+        preview.textContent = JSON.stringify(options);
+        add.disabled = rows.children.length >= 8;
+    }
+    function addRow() {
+        if (rows.children.length >= 8) return;
+        const row = template.content.firstElementChild.cloneNode(true);
+        const inputs = row.querySelectorAll('input');
+        const labels = row.querySelectorAll('label');
+        const id = ++sequence;
+        inputs[0].id = `globalOptionName${id}`; labels[0].htmlFor = inputs[0].id;
+        inputs[1].id = `globalOptionValue${id}`; labels[1].htmlFor = inputs[1].id;
+        row.querySelector('datalist').id = `globalOptionValues${id}`;
+        inputs[1].setAttribute('list', `globalOptionValues${id}`);
+        rows.append(row);
+        update();
+    }
+    rows.addEventListener('input', update);
+    rows.addEventListener('change', event => {
+        if (event.target.matches('input')) event.target.value = normalize(event.target.value);
+        update();
+    });
+    rows.addEventListener('click', event => {
+        if (!event.target.closest('[data-remove-option]')) return;
+        const row = event.target.closest('[data-variant-option-row]');
+        if (rows.children.length === 1) row.querySelectorAll('input').forEach(input => { input.value = ''; });
+        else row.remove();
+        update();
+    });
+    add.addEventListener('click', addRow);
+    addRow();
 })();
 </script>
