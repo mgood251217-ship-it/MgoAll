@@ -44,6 +44,7 @@ class NotificationController {
         if (!$this->model->isAvailable()) return ['available' => false, 'items' => [], 'unread_count' => 0, 'latest_id' => 0, 'next_cursor' => null];
         $before = filter_var($_GET['before_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         if ($before === false) { http_response_code(400); send_json_response(false, 'Halaman notifikasi tidak valid.'); }
+        sendMgoNotificationHeaders();
         $rows = $this->model->listing((int)$store_id, $before, 30);
         $more = count($rows) > 30; $rows = array_slice($rows, 0, 30);
         return array_merge($this->model->summary((int)$store_id), [

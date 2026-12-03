@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/money.php';
+require_once __DIR__ . '/cacheHelpers.php';
 function adminCookieOptions() {
     $host = strtolower((string)parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST));
     $production = $host === 'mgood.my.id' || str_ends_with($host, '.mgood.my.id');
@@ -77,6 +78,7 @@ function get_json_input() {
 }
 
 function send_json_response($success, $message, $data = []) {
+    sendMgoNotificationHeaders();
     header('Content-Type: application/json');
     echo json_encode([
         'success'  => $success,
