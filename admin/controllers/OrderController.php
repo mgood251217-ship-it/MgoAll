@@ -919,10 +919,13 @@ class OrderController {
                 send_json_response(false, 'Item maklun tidak tersedia untuk toko ini. Muat ulang laporan.');
             }
             if (!$this->orderModel->updateMaklunProcess($itemId, $destination, $status)) throw new RuntimeException('Pembaruan proses maklun gagal.');
+            $notified = (new NotificationController($this->koneksi))->maklunProcessUpdated((int)$item['store_id'], $destination, (int)$item['order_id'], $itemId, $item['maklun_process'], $status);
             $this->koneksi->commit();
             $transaction = false;
             $saved = true;
-            updateStoreCache($item['store_id'], ['orders', 'maklun']);
+            $modules = ['orders', 'maklun'];
+            if ($notified) $modules[] = 'notifications';
+            updateStoreCache($item['store_id'], $modules);
             updateStoreCache($store_id, 'maklun');
             updateOrderTrigger($item['store_id'], $item['order_id']);
         } catch (Throwable $e) {

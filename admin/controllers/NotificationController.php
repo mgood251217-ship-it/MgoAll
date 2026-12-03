@@ -14,15 +14,32 @@ class NotificationController {
         return true;
     }
 
+    private function processLabel($value) {
+        $value = trim((string)$value);
+        return ['BELUM' => 'Belum diproses', 'DIPROSES' => 'Diproses', 'SELESAI' => 'Selesai'][strtoupper($value)] ?? $value;
+    }
+
+    public function maklunProcessUpdated($source, $destination, $order, $item, $before, $after) {
+        $process = $this->processLabel($after);
+        $previous = preg_replace('/\s+/u', ' ', $this->processLabel($before));
+        if ($source === $destination || strcasecmp($previous, preg_replace('/\s+/u', ' ', $process)) === 0) return false;
+        // Kode dapat diunggah sebelum jenis notifikasi baru disiapkan.
+        if (!$this->model->isAvailable() || !$this->model->getType('MAKLUN_PROCESS')) return false;
+        $this->model->create('MAKLUN_PROCESS', $source, $destination, $order, $item, ['process' => $process]);
+        return true;
+    }
+
     private function describe($row) {
         $data = json_decode($row['data'] ?? '', true);
         $values = is_array($data) ? array_filter($data, 'is_scalar') : [];
-        if ($row['code'] === 'MAKLUN_IN') {
+        $maklun = in_array($row['code'], ['MAKLUN_IN', 'MAKLUN_PROCESS'], true);
+        if ($maklun) {
             $values = [
                 'source_store' => $row['source_store'] ?: ('#' . $row['source_store_id']),
                 'product' => $row['product_name'] ?: ('item #' . $row['order_item_id']),
                 'quantity' => $row['quantity'] === null ? '-' : rtrim(rtrim(number_format((float)$row['quantity'], 4, ',', '.'), '0'), ','),
-                'nomorator' => $row['nomorator'] ?: ('#' . $row['order_id'])
+                'nomorator' => $row['nomorator'] ?: ('#' . $row['order_id']),
+                'process' => $this->processLabel($values['process'] ?? '')
             ];
         }
         $replacements = [];
@@ -32,7 +49,7 @@ class NotificationController {
             'message' => strtr($row['message_template'], $replacements),
             'created_at' => $row['created_at'], 'read_at' => $row['read_at'],
             'order_date' => $row['order_date'] ? substr($row['order_date'], 0, 10) : null,
-            'active' => $row['code'] === 'MAKLUN_IN' && (bool)$row['active']
+            'active' => $maklun && (bool)$row['active']
         ];
     }
 
