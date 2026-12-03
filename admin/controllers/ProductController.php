@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../models/Product.php';
+require_once __DIR__ . '/../models/GlobalProduct.php';
 require_once __DIR__ . '/ProductFinishingPriceController.php';
 require_once __DIR__ . '/ProductFinishingController.php';
 require_once __DIR__ . '/FinishingMigrationController.php';
@@ -21,10 +22,12 @@ class ProductController {
     private $packagePrices;
     private $laserConversions;
     private $variants;
+    private $globalProducts;
 
     public function __construct($koneksi) {
         $this->db = $koneksi;
         $this->productModel = new Product($koneksi);
+        $this->globalProducts = new GlobalProduct($koneksi);
         $this->packagePrices = new ProductFinishingPriceController($koneksi);
         $this->laserConversions = new ProductLaserConversionController($koneksi);
         $this->variants = new ProductVariantController($koneksi);
@@ -33,8 +36,14 @@ class ProductController {
 
     // Bentuk lama tetap dipakai sampai klien menyatakan dukungan nama satuan baru.
     private function clientProductUnits($products) {
+        global $store_id;
+        $prices = array_column($this->globalProducts->pricesForProducts(array_column($products, 'product_id'), $store_id), null, 'product_id');
         $schema = filter_var($_GET['unit_schema'] ?? 0, FILTER_VALIDATE_INT) ?: 0;
         foreach ($products as &$product) {
+            if (isset($prices[$product['product_id']])) {
+                $product['reasonable_price'] = $prices[$product['product_id']]['reasonable_price'];
+                $product['failed_price'] = $prices[$product['product_id']]['failed_price'];
+            }
             if ($schema < 2 && ($product['unit_type'] ?? '') === 'KG') $product['unit_type'] = 'PCS';
             if ($schema < 3) $product['unit_type'] = productUnitType($product);
         }

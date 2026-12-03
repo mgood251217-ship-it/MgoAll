@@ -3,6 +3,7 @@ require_once __DIR__ . '/ProductHistoryController.php';
 require_once __DIR__ . '/../../admin/models/GlobalProduct.php';
 require_once __DIR__ . '/../../admin/functions/productPrices.php';
 require_once __DIR__ . '/../../admin/functions/productStock.php';
+require_once __DIR__ . '/../functions/cacheHelper.php';
 
 class GlobalProductController {
     private $db;
@@ -40,12 +41,15 @@ class GlobalProductController {
     public function getData() {
         if (!$this->canView()) throw new InvalidArgumentException('Halaman ini hanya untuk akun dengan akses ALL.');
         $ready = $this->model->isAvailable();
+        $failureReady = $this->model->hasFailurePrices();
+        $variantFailureReady = $this->model->hasVariantFailurePrices();
         $globals = $globalOptions = $categories = $variants = $stores = [];
         $products = $localOptions = $localCategories = $localVariants = [];
         $selected = $local = null;
         $globalId = $store = $product = 0;
         $category = $localCategory = '';
         $tab = $_GET['tab'] ?? 'prices';
+        if ($tab === 'failures') $tab = 'prices';
         if (!in_array($tab, ['prices', 'links'], true)) throw new InvalidArgumentException('Halaman tidak valid.');
         if ($ready) {
             $globals = $this->model->all();
@@ -90,7 +94,7 @@ class GlobalProductController {
             return isset($globalIds[(int)$row['global_product_id']]);
         }));
         $productCount = count($products);
-        return compact('linkedCount', 'productCount', 'ready', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
+        return compact('linkedCount', 'productCount', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
             'products', 'localOptions', 'localCategories', 'localCategory', 'localVariants', 'selected', 'local', 'globalId', 'store', 'product', 'tab');
     }
 
@@ -153,7 +157,8 @@ class GlobalProductController {
 
     public function save() {
         if (!$this->canView()) { http_response_code(403); exit('Halaman ini hanya untuk akun dengan akses ALL.'); }
-        $transaction = false;
+        $transaction = $saved = false;
+        $cacheStores = [];
         $globalId = filter_var($_POST['global_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         $store = filter_var($_POST['store_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         $product = filter_var($_POST['product_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
@@ -163,20 +168,34 @@ class GlobalProductController {
             if (!is_string($_POST['csrf'] ?? null) || empty($_SESSION['global_product_csrf'])
                 || !hash_equals($_SESSION['global_product_csrf'], $_POST['csrf'])) throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
             if (!$this->model->isAvailable()) throw new InvalidArgumentException('Jalankan SQL global_products.sql terlebih dahulu.');
-            if (!in_array($command, ['save', 'prices', 'link', 'match'], true)) throw new InvalidArgumentException('Aksi tidak valid.');
+            if (!in_array($command, ['save', 'prices', 'failure_prices', 'link', 'match'], true)) throw new InvalidArgumentException('Aksi tidak valid.');
             $this->db->begin_transaction();
             $transaction = true;
             $globals = array_column($this->model->all(), null, 'id');
             if ($globalId && !isset($globals[$globalId])) throw new InvalidArgumentException('Produk global tidak ditemukan.');
-            if ($command === 'prices') {
+            if (in_array($command, ['prices', 'failure_prices'], true)) {
                 if (!$globalId) throw new InvalidArgumentException('Pilih produk global terlebih dahulu.');
-                $prices = $_POST['variant_prices'] ?? [];
-                if (!is_array($prices)) throw new InvalidArgumentException('Harga varian tidak valid.');
+                $saveMaklun = $command === 'prices';
+                $saveFailure = $command === 'failure_prices' || array_key_exists('failed_price', $_POST) || array_key_exists('variant_failure_prices', $_POST);
+                $prices = $saveMaklun ? ($_POST['variant_prices'] ?? []) : [];
+                $failurePrices = $saveFailure ? ($_POST['variant_failure_prices'] ?? []) : [];
+                if (!is_array($prices) || !is_array($failurePrices)) throw new InvalidArgumentException('Harga varian tidak valid.');
+                if ($saveFailure && !$this->model->hasFailurePrices()) throw new InvalidArgumentException('Jalankan SQL global_failure_prices.sql terlebih dahulu.');
+                if ($failurePrices && !$this->model->hasVariantFailurePrices()) throw new InvalidArgumentException('Jalankan SQL global_variant_failure_prices.sql terlebih dahulu.');
                 $variants = array_column($this->model->variants($globalId), null, 'id');
-                foreach ($prices as $id => $value) if (!isset($variants[$id])) throw new InvalidArgumentException('Varian tidak sesuai dengan produk global.');
-                $this->model->savePrice($globalId, $this->price($_POST['maklun_price'] ?? $globals[$globalId]['maklun_price']));
-                foreach ($prices as $id => $value) $this->model->saveVariantPrice($id, $globalId, $this->price($value, true));
-                $message = 'Tarif maklun berhasil disimpan.';
+                foreach (array_merge(array_keys($prices), array_keys($failurePrices)) as $id) {
+                    if (!isset($variants[$id])) throw new InvalidArgumentException('Varian tidak sesuai dengan produk global.');
+                }
+                if ($saveMaklun) {
+                    $this->model->savePrice($globalId, $this->price($_POST['maklun_price'] ?? $globals[$globalId]['maklun_price']));
+                    foreach ($prices as $id => $value) $this->model->saveVariantPrice($id, $globalId, $this->price($value, true));
+                }
+                if ($saveFailure) {
+                    $this->model->saveFailurePrice($globalId, $this->price($_POST['failed_price'] ?? $globals[$globalId]['failed_price']));
+                    foreach ($failurePrices as $id => $value) $this->model->saveVariantFailurePrice($id, $globalId, $this->price($value, true));
+                }
+                $message = $saveMaklun && $saveFailure ? 'Tarif maklun dan harga kegagalan berhasil disimpan.'
+                    : ($saveFailure ? 'Harga kegagalan global berhasil disimpan.' : 'Tarif maklun berhasil disimpan.');
             } elseif ($command === 'save') {
                 $name = $_POST['name'] ?? '';
                 $category = $_POST['category'] ?? '';
@@ -223,13 +242,24 @@ class GlobalProductController {
                     $message = 'Hubungan produk global berhasil disimpan.';
                 }
             }
+            $cacheStores = in_array($command, ['save', 'prices', 'failure_prices'], true)
+                ? array_column($this->model->linkedStores($globalId), 'store_id') : [$store];
             $this->db->commit();
             $transaction = false;
+            $saved = true;
             $_SESSION['global_product_success'] = $message;
         } catch (Throwable $e) {
             if ($transaction) $this->db->rollback();
             $_SESSION['global_product_error'] = $e instanceof InvalidArgumentException ? $e->getMessage() : 'Produk global gagal disimpan. Periksa data lalu coba lagi.';
             error_log('Global product: ' . $e->getMessage());
+        }
+        if ($saved) {
+            try {
+                foreach (array_unique($cacheStores) as $id) updateStoreCache($id, ['products', 'failures']);
+            } catch (Throwable $e) {
+                error_log('Global product cache: ' . $e->getMessage());
+                $_SESSION['global_product_error'] = 'Data tersimpan, tetapi cache belum diperbarui. Gunakan Update Cache di halaman Produk.';
+            }
         }
         $base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
         $returnCategory = $command === 'save' && isset($category) ? $category : ($_POST['global_category'] ?? ($globals[$globalId]['category'] ?? ''));

@@ -3,6 +3,8 @@
 class GlobalProduct {
     private $db;
     private $ready;
+    private $failurePricesReady;
+    private $variantFailurePricesReady;
 
     public function __construct($db) { $this->db = $db; }
 
@@ -17,6 +19,65 @@ class GlobalProduct {
             $this->ready = (int)$row['tables_ready'] === 2 && (int)$row['columns_ready'] === 2;
         }
         return $this->ready;
+    }
+
+    public function hasFailurePrices() {
+        if (!$this->isAvailable()) return false;
+        if ($this->failurePricesReady === null) {
+            $row = $this->db->query("SELECT COUNT(*) AS total FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'global_products' AND COLUMN_NAME = 'failed_price'")->fetch_assoc();
+            $this->failurePricesReady = (int)$row['total'] === 1;
+        }
+        return $this->failurePricesReady;
+    }
+
+    public function hasVariantFailurePrices() {
+        if (!$this->hasFailurePrices()) return false;
+        if ($this->variantFailurePricesReady === null) {
+            $row = $this->db->query("SELECT COUNT(*) AS total FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND
+                    ((TABLE_NAME = 'global_product_variants' AND COLUMN_NAME = 'failed_price')
+                     OR (TABLE_NAME = 'failure' AND COLUMN_NAME = 'product_variant_id'))")->fetch_assoc();
+            $this->variantFailurePricesReady = (int)$row['total'] === 2;
+        }
+        return $this->variantFailurePricesReady;
+    }
+
+    public function failureVariants($ids, $store) {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids) return [];
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $price = $joins = '';
+        if ($this->hasVariantFailurePrices()) {
+            $price = ', COALESCE(gv.failed_price, gp.failed_price, p.failed_price) AS failed_price';
+            $joins = 'LEFT JOIN global_products gp ON gp.id = p.global_product_id
+                LEFT JOIN global_product_variants gv ON gv.id = v.global_variant_id AND gv.global_product_id = gp.id';
+        }
+        return $this->query("SELECT v.id, v.product_id, v.options_json $price FROM product_variants v
+            JOIN products p ON p.product_id = v.product_id AND p.store_id = v.store_id
+            $joins WHERE v.store_id = ? AND v.id IN ($placeholders)", array_merge([$store], $ids));
+    }
+
+    public function saveVariantFailurePrice($id, $product, $price) {
+        $this->query('UPDATE global_product_variants SET failed_price = ? WHERE id = ? AND global_product_id = ?', [$price, $id, $product]);
+    }
+
+    public function pricesForProducts($ids, $store) {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids || !$this->isAvailable()) return [];
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $failedPrice = $this->hasFailurePrices() ? 'g.failed_price' : 'p.failed_price';
+        return $this->query("SELECT p.product_id, g.maklun_price AS reasonable_price, $failedPrice AS failed_price
+            FROM products p JOIN global_products g ON g.id = p.global_product_id
+            WHERE p.store_id = ? AND p.product_id IN ($placeholders)", array_merge([$store], $ids));
+    }
+
+    public function saveFailurePrice($id, $price) {
+        $this->query('UPDATE global_products SET failed_price = ? WHERE id = ?', [$price, $id]);
+    }
+
+    public function linkedStores($id) {
+        return $this->query('SELECT DISTINCT store_id FROM products WHERE global_product_id = ?', [$id]);
     }
 
     private function query($sql, $params = []) {
