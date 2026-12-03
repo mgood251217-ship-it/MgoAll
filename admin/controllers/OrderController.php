@@ -864,6 +864,56 @@ class OrderController {
         send_json_response(true, 'Maklun berhasil diperbarui.');
     }
 
+    public function updateMaklunProcess() {
+        global $store_id;
+        $destination = filter_var($store_id ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$destination) {
+            http_response_code(403);
+            send_json_response(false, 'Pilih toko tujuan maklun terlebih dahulu.');
+        }
+        $itemId = filter_var($_POST['order_item_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $status = is_string($_POST['status'] ?? null) ? trim($_POST['status']) : '';
+        if (!$itemId || preg_match('/\A.{1,255}\z/us', $status) !== 1) {
+            http_response_code(400);
+            send_json_response(false, 'Pilih item dan isi proses maklun, maksimal 255 karakter.');
+        }
+        if (!$this->orderModel->hasMaklunProcess()) {
+            http_response_code(409);
+            send_json_response(false, 'Proses maklun belum disiapkan. Jalankan SQL maklun_process.sql terlebih dahulu.');
+        }
+        $transaction = $saved = false;
+        $cacheUpdated = true;
+        try {
+            $this->koneksi->begin_transaction();
+            $transaction = true;
+            $item = $this->orderModel->getMaklunItem($itemId, $destination);
+            if (!$item) {
+                $this->koneksi->rollback();
+                $transaction = false;
+                http_response_code(404);
+                send_json_response(false, 'Item maklun tidak tersedia untuk toko ini. Muat ulang laporan.');
+            }
+            if (!$this->orderModel->updateMaklunProcess($itemId, $destination, $status)) throw new RuntimeException('Pembaruan proses maklun gagal.');
+            $this->koneksi->commit();
+            $transaction = false;
+            $saved = true;
+            updateStoreCache($item['store_id'], ['orders', 'maklun']);
+            updateStoreCache($store_id, 'maklun');
+            updateOrderTrigger($item['store_id'], $item['order_id']);
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            error_log('Maklun process: ' . $e->getMessage());
+            if (!$saved) {
+                http_response_code(500);
+                send_json_response(false, 'Proses maklun gagal disimpan. Coba lagi.');
+            }
+            $cacheUpdated = false;
+        }
+        send_json_response(true, $cacheUpdated ? 'Proses maklun berhasil diperbarui.' : 'Proses maklun sudah tersimpan, tetapi cache belum diperbarui. Muat ulang data order.', [
+            'order_item_id' => $itemId, 'maklun_process' => $status
+        ]);
+    }
+
     public function getHistoryNameAndNomor() {
         global $store_id;
         $data = (object)['name' => $_GET['name'] ?? '', 'store_id' => $store_id];

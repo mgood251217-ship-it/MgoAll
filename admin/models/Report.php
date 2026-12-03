@@ -1,14 +1,17 @@
 <?php
 require_once __DIR__ . '/../functions/productStock.php';
 require_once __DIR__ . '/GlobalProduct.php';
+require_once __DIR__ . '/Order.php';
 
 class Report {
     private $koneksi;
     private $globalProducts;
+    private $orderModel;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
         $this->globalProducts = new GlobalProduct($koneksi);
+        $this->orderModel = new Order($koneksi);
     }
 
     public function getPaymentSummary($store_id, $today, $startMonth, $endMonth) {
@@ -433,9 +436,10 @@ class Report {
 
     public function getMaklunIn($store_id, $start_date, $end_date) {
         [$price, $globalJoins] = $this->maklunGlobalPricing();
+        $process = $this->orderModel->hasMaklunProcess() ? 'oi.maklun_process' : 'NULL';
         $stmt = $this->koneksi->prepare("
         SELECT
-            oi.order_item_id, oi.judul, oi.product_id, oi.size, oi.quantity, oi.finishing,
+            oi.order_item_id, oi.order_id, $process AS maklun_process, oi.judul, oi.product_id, oi.size, oi.quantity, oi.finishing,
             o.store_id, o.date,
             COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
@@ -457,9 +461,10 @@ class Report {
 
     public function getMaklunOut($store_id, $start_date, $end_date) {
         [$price, $globalJoins] = $this->maklunGlobalPricing();
+        $process = $this->orderModel->hasMaklunProcess() ? 'oi.maklun_process' : 'NULL';
         $stmt = $this->koneksi->prepare("
         SELECT
-            oi.order_item_id, oi.judul, oi.maklun, oi.product_id, oi.size, oi.quantity, oi.finishing,
+            oi.order_item_id, oi.order_id, $process AS maklun_process, oi.judul, oi.maklun, oi.product_id, oi.size, oi.quantity, oi.finishing,
             o.date,
             COALESCE(p.name, oi.judul) AS product_name, p.unit_type, $price,
             COALESCE(c.name, CASE WHEN oi.product_id IS NULL THEN 'FINISHING' END) AS category,
