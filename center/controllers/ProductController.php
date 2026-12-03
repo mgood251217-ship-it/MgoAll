@@ -443,14 +443,12 @@ class ProductController {
             return $finishingMap[$finishingId] = (int) $matches[0]['finishing_id'];
         }
         $this->copyProductQuery(
-            'INSERT INTO finishings(category_id,unit_type,name,price,reasonable_price,failed_price,store_id,stock) VALUES(?,?,?,?,?,?,?,0)',
+            'INSERT INTO finishings(category_id,unit_type,name,price,store_id,stock) VALUES(?,?,?,?,?,0)',
             [
                 $categoryId,
                 $source['unit_type'],
                 $source['name'],
                 $source['price'],
-                $source['reasonable_price'],
-                $source['failed_price'],
                 $targetId
             ]
         )->close();
@@ -651,9 +649,8 @@ class ProductController {
                         continue;
                     }
                     $this->copyProductQuery(
-                        'INSERT INTO finishings (category_id, unit_type, name, price, reasonable_price, failed_price, store_id, stock) VALUES (?, ?, ?, ?, ?, ?, ?, 0)',
-                        [$categoryId, $finishing['unit_type'], $finishing['name'], $finishing['price'],
-                            $finishing['reasonable_price'], $finishing['failed_price'], $targetId]
+                        'INSERT INTO finishings (category_id, unit_type, name, price, store_id, stock) VALUES (?, ?, ?, ?, ?, 0)',
+                        [$categoryId, $finishing['unit_type'], $finishing['name'], $finishing['price'], $targetId]
                     )->close();
                     $newFinishing=(int)$this->koneksi->insert_id;
                     saveStockTracking($this->koneksi, 'finishings', $newFinishing, ['track_stock' => (int)tracksStock($finishing)]);
@@ -1538,7 +1535,7 @@ class ProductController {
             $categoryId = $categoryId === '' ? null : filter_var($categoryId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $unit = $_POST['unit_type'] ?? 'PCS';
             if ($storeId <= 0 || $name === '' || $categoryId === false || !in_array($unit, ['~', 'PCS', 'M', 'M2', 'CM', 'CM2', 'MENIT', 'KG'], true)) throw new InvalidArgumentException('Periksa toko, nama, kategori, dan satuan produk.');
-            [$price] = $this->requestPrices('products');
+            [$price] = $this->requestPrices();
             $stock = $this->requestStock();
             $this->koneksi->begin_transaction(); $transaction = true;
             $stmt = $this->koneksi->prepare('SELECT administrator FROM stores WHERE store_id = ? FOR UPDATE');
@@ -1604,8 +1601,8 @@ class ProductController {
         return $stock;
     }
 
-    private function requestPrices($table = 'finishings') {
-        $prices = productPriceValues($table === 'products' ? ['price' => $_POST['price'] ?? '0'] : $_POST);
+    private function requestPrices() {
+        $prices = productPriceValues(['price' => $_POST['price'] ?? '0']);
         if ($prices === null) {
             $_SESSION['swal_error'] = 'Harga harus berupa angka positif atau nol, maksimal 13 digit dan 2 angka desimal.';
             header('Location: ' . $this->productReturnUrl());
@@ -1618,18 +1615,13 @@ class ProductController {
         $store_id = $_POST['store_id'] ?? null;
         $category_id = !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null;
         $name = trim($_POST['name'] ?? '');
-        [$price, $reasonable_price, $failed_price] = $this->requestPrices($table);
+        [$price] = $this->requestPrices();
         $stock = $this->requestStock();
         $unit_type = trim($_POST['unit_type'] ?? '');
 
         if ($store_id && $name) {
-            if ($table === 'products') {
-                $stmt = $this->koneksi->prepare('INSERT INTO products (store_id, category_id, name, price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?)');
-                $stmt->bind_param('iissss', $store_id, $category_id, $name, $price, $stock, $unit_type);
-            } else {
-                $stmt = $this->koneksi->prepare("INSERT INTO $table (store_id, category_id, name, price, reasonable_price, failed_price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                $stmt->bind_param('iissssss', $store_id, $category_id, $name, $price, $reasonable_price, $failed_price, $stock, $unit_type);
-            }
+            $stmt = $this->koneksi->prepare("INSERT INTO $table (store_id, category_id, name, price, stock, unit_type) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param('iissss', $store_id, $category_id, $name, $price, $stock, $unit_type);
 
             if ($stmt->execute()) {
                 saveStockTracking($this->koneksi, $table, (int)$this->koneksi->insert_id, $_POST);
@@ -1653,7 +1645,7 @@ class ProductController {
         $id = $_POST[$id_column] ?? null;
         $category_id = !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null;
         $name = trim($_POST['name'] ?? '');
-        [$price, $reasonable_price, $failed_price] = $this->requestPrices($table);
+        [$price] = $this->requestPrices();
         $stock = $this->requestStock();
         $unit_type = trim($_POST['unit_type'] ?? '');
 
@@ -1664,13 +1656,8 @@ class ProductController {
             $store_id = $stmtGet->get_result()->fetch_assoc()['store_id'] ?? null;
             $stmtGet->close();
 
-            if ($table === 'products') {
-                $stmt = $this->koneksi->prepare('UPDATE products SET category_id=?, name=?, price=?, stock=?, unit_type=? WHERE product_id=?');
-                $stmt->bind_param('issssi', $category_id, $name, $price, $stock, $unit_type, $id);
-            } else {
-                $stmt = $this->koneksi->prepare("UPDATE $table SET category_id=?, name=?, price=?, reasonable_price=?, failed_price=?, stock=?, unit_type=? WHERE $id_column=?");
-                $stmt->bind_param('issssssi', $category_id, $name, $price, $reasonable_price, $failed_price, $stock, $unit_type, $id);
-            }
+            $stmt = $this->koneksi->prepare("UPDATE $table SET category_id=?, name=?, price=?, stock=?, unit_type=? WHERE $id_column=?");
+            $stmt->bind_param('issssi', $category_id, $name, $price, $stock, $unit_type, $id);
 
             if ($stmt->execute()) {
                 if ($store_id) {

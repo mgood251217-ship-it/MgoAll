@@ -55,9 +55,9 @@ class ProductController {
     private function clientFinishingUnits($finishings) {
         global $store_id;
         $prices=array_column($this->globalFinishings->pricesForFinishings(array_column($finishings,'finishing_id'),$store_id),null,'finishing_id');
-        foreach ($finishings as &$finishing) if (isset($prices[$finishing['finishing_id']])) {
-            $finishing['reasonable_price']=$prices[$finishing['finishing_id']]['reasonable_price'];
-            $finishing['failed_price']=$prices[$finishing['finishing_id']]['failed_price'];
+        foreach ($finishings as &$finishing) {
+            $finishing['reasonable_price'] = $prices[$finishing['finishing_id']]['reasonable_price'] ?? 0;
+            $finishing['failed_price'] = $prices[$finishing['finishing_id']]['failed_price'] ?? 0;
         }
         unset($finishing);
         $schema = filter_var($_GET['unit_schema'] ?? 0, FILTER_VALIDATE_INT) ?: 0;
@@ -91,10 +91,13 @@ class ProductController {
         send_json_response(true, 'Products retrieved successfully.', $this->clientFinishingUnits($finishings));
     }
 
-    public function getFinishing() {
+    public function getFinishingList() {
         global $store_id;
-        $finishings = $this->productModel->getFinishingByStoreId($store_id);
-        send_json_response(true, 'Finishings retrieved successfully.', $this->clientFinishingUnits($finishings));
+        return $this->clientFinishingUnits($this->productModel->getFinishingByStoreId($store_id));
+    }
+
+    public function getFinishing() {
+        send_json_response(true, 'Finishings retrieved successfully.', $this->getFinishingList());
     }
 
     public function getProductFinishingPrices() {
@@ -231,7 +234,7 @@ class ProductController {
         header('Content-Type: application/json');
         $data = $this->requestData();
 
-        $this->validateProductData($data, true);
+        $this->validateProductData($data);
 
         if ($this->productModel->createFinishing($data)) {
             updateStoreCache($data->store_id, 'finishings');
@@ -267,7 +270,7 @@ class ProductController {
         header('Content-Type: application/json');
         $data = $this->requestData();
 
-        $this->validateProductData($data, true);
+        $this->validateProductData($data);
 
         if ($this->productModel->updateFinishing($data)) {
             updateStoreCache($data->store_id, 'finishings');
@@ -388,23 +391,21 @@ class ProductController {
         $data->price            = $_POST['price'] ?? '';
         $data->unit             = $_POST['unit_type'] ?? '';
         if (isset($_POST['track_stock'])) $data->track_stock = $_POST['track_stock'];
-        $data->reasonable_price = $_POST['reasonable_price'] ?? '';
-        $data->failed_price     = $_POST['failed_price'] ?? '';
 
         return $data;
     }
 
-    private function validateProductData($data, $finishing = false) {
+    private function validateProductData($data) {
         if (empty($data->name) || !is_scalar($data->price) || trim((string)$data->price) === '' || empty($data->unit)) {
             send_json_response(false, 'Validasi gagal: Nama, harga, dan satuan harus diisi.');
             exit;
         }
-        $prices = productPriceValues($finishing ? (array)$data : ['price' => $data->price]);
+        $prices = productPriceValues(['price' => $data->price]);
         if ($prices === null) {
             send_json_response(false, 'Harga harus berupa angka positif atau nol, maksimal 13 digit dan 2 angka desimal.');
             exit;
         }
-        [$data->price, $data->reasonable_price, $data->failed_price] = $prices;
+        $data->price = $prices[0];
     }
 
     private function getVariantCounts($products, $store_id) {
