@@ -62,6 +62,39 @@ class Notification {
             WHERE n.store_id = ? $where ORDER BY n.id DESC LIMIT ?", $params);
     }
 
+    // Ambil nama sekaligus per halaman, bukan satu query untuk setiap notifikasi.
+    public function centerContext($rows) {
+        $ids = $context = [];
+        foreach ($rows as $row) {
+            $data = json_decode($row['data'] ?? '', true);
+            if (!isset($data['administrator_id'])) continue;
+            foreach (['administrator', 'user', 'product', 'from_store', 'to_store'] as $key) {
+                $id = (int)($data[$key . '_id'] ?? 0);
+                if ($id > 0) $ids[$key][$id] = $id;
+            }
+            if ($row['order_id']) $ids['order'][(int)$row['order_id']] = (int)$row['order_id'];
+        }
+        $tables = ['administrator' => ['administrator', 'administrator_id'], 'user' => ['users', 'user_id'],
+            'product' => ['products', 'product_id'], 'from_store' => ['stores', 'store_id'], 'to_store' => ['stores', 'store_id']];
+        foreach ($tables as $key => [$table, $column]) {
+            if (empty($ids[$key])) continue;
+            $params = array_values($ids[$key]); $placeholders = implode(',', array_fill(0, count($params), '?'));
+            foreach ($this->query("SELECT $column AS id, name FROM $table WHERE $column IN ($placeholders)", $params) as $record) {
+                $context[$key][(int)$record['id']] = $record['name'];
+            }
+        }
+        foreach (['orders', 'deleted_orders'] as $table) {
+            if (empty($ids['order'])) break;
+            $params = array_values($ids['order']); $placeholders = implode(',', array_fill(0, count($params), '?'));
+            $sort = $table === 'deleted_orders' ? ' ORDER BY deleted_at DESC' : '';
+            foreach ($this->query("SELECT order_id, store_id, nomorator FROM $table WHERE order_id IN ($placeholders)$sort", $params) as $record) {
+                $context['order'][(int)$record['store_id'] . ':' . (int)$record['order_id']] ??= $record['nomorator'];
+                unset($ids['order'][(int)$record['order_id']]);
+            }
+        }
+        return $context;
+    }
+
     public function markRead($store, $id, $all) {
         $comparison = $all ? '<=' : '=';
         $this->query("UPDATE store_notifications SET read_at = COALESCE(read_at, NOW()) WHERE store_id = ? AND id $comparison ?", [$store, $id]);

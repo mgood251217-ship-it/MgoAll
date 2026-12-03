@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../admin/controllers/NotificationController.php';
 require_once __DIR__ . '/../../admin/functions/productStock.php';
 require_once __DIR__ . '/../../admin/controllers/ProductVariantController.php';
 require_once __DIR__ . '/../../admin/controllers/ProductBundleController.php';
@@ -299,23 +300,45 @@ class StoreController {
             $store_id = (int)$store_id;
             $owner_id = $owner_id ? (int)$owner_id : null;
 
-            $stmt = $this->koneksi->prepare("UPDATE stores SET name = ?, address = ?, nomor = ?, branch = ?, owner_id = ?, email = ? WHERE store_id = ?");
-            $stmt->bind_param("ssssisi", $name, $address, $nomor, $branch, $owner_id, $email, $store_id);
-
-            if ($stmt->execute()) {
-                if ($owner_id) {
-                    $updateStmt = $this->koneksi->prepare("UPDATE users SET store_id = ?, role = 'MANAGER' WHERE user_id = ?");
-                    $updateStmt->bind_param("ii", $store_id, $owner_id);
-                    $updateStmt->execute();
-                    $updateStmt->close();
+            require_once __DIR__ . '/../functions/helpers.php';
+            $saved = $transaction = false;
+            try {
+                $this->koneksi->begin_transaction(); $transaction = true;
+                $stmt = $this->koneksi->prepare('SELECT name, address, nomor, branch, owner_id, email FROM stores WHERE store_id = ? FOR UPDATE');
+                $stmt->bind_param('i', $store_id); $stmt->execute(); $before = $stmt->get_result()->fetch_assoc(); $stmt->close();
+                if (!$before) throw new InvalidArgumentException('Toko tidak ditemukan.');
+                $fields = [];
+                $labels = ['name' => 'nama', 'address' => 'alamat', 'nomor' => 'nomor telepon', 'branch' => 'cabang', 'owner_id' => 'manager', 'email' => 'email'];
+                foreach (['name' => $name, 'address' => $address, 'nomor' => $nomor, 'branch' => $branch, 'owner_id' => $owner_id, 'email' => $email] as $key => $value) {
+                    if ((string)($before[$key] ?? '') !== (string)$value) $fields[] = $labels[$key];
                 }
-
+                $stmt = $this->koneksi->prepare("UPDATE stores SET name = ?, address = ?, nomor = ?, branch = ?, owner_id = ?, email = ? WHERE store_id = ?");
+                $stmt->bind_param("ssssisi", $name, $address, $nomor, $branch, $owner_id, $email, $store_id);
+                if (!$stmt->execute()) throw new RuntimeException('Toko gagal diperbarui.');
+                $stmt->close();
+                if ($owner_id) {
+                    $stmt = $this->koneksi->prepare("UPDATE users SET store_id = ?, role = 'MANAGER' WHERE user_id = ?");
+                    $stmt->bind_param("ii", $store_id, $owner_id);
+                    if (!$stmt->execute()) throw new RuntimeException('Manager gagal diperbarui.');
+                    $stmt->close();
+                }
+                $administratorId = (int)startEnk('dek', $_SESSION['admin_logged_in']['administrator_id']);
+                $notified = $fields && (new NotificationController($this->koneksi))->centerChanged('STORE_UPDATE', $store_id, $administratorId, ['fields' => implode(', ', $fields)]);
+                if (!$this->koneksi->commit()) throw new RuntimeException('Toko gagal disimpan.');
+                $transaction = false; $saved = true;
                 $_SESSION['swal_success'] = "Cabang berhasil diperbarui.";
-            } else {
-                $_SESSION['swal_error'] = "Gagal memperbarui cabang: " . $stmt->error;
+            } catch (Throwable $e) {
+                if ($transaction) $this->koneksi->rollback();
+                error_log('Edit store: ' . $e->getMessage());
+                $_SESSION['swal_error'] = 'Gagal memperbarui cabang. Perubahan dibatalkan.';
             }
-
-            $stmt->close();
+            if ($saved) try {
+                updateStoreCache($store_id, $notified ? ['users', 'notifications'] : ['users']);
+            } catch (Throwable $e) {
+                error_log('Edit store cache: ' . $e->getMessage());
+                unset($_SESSION['swal_success']);
+                $_SESSION['swal_error'] = 'Cabang sudah diperbarui, tetapi cache belum diperbarui. Gunakan Update Cache.';
+            }
         } else {
             $_SESSION['swal_error'] = "Field wajib diisi: nama, alamat, cabang, email harus lengkap.";
         }

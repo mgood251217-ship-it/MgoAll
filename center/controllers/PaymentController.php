@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../admin/controllers/NotificationController.php';
 require_once __DIR__ . '/../../admin/models/Activity.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelper.php';
@@ -270,6 +271,9 @@ class PaymentController {
 
             $this->recalculatePaymentStatus($order_id);
 
+            $notified = (new NotificationController($this->koneksi))->centerChanged('PAYMENT_DELETE', $store_id, $administrator_id, [
+                'payment_id' => $payment_id, 'nominal' => $payment['nominal'], 'information' => $keterangan,
+            ], $order_id);
             $this->koneksi->commit();
 
             if (file_exists(__DIR__ . '/FinanceController.php')) {
@@ -278,10 +282,9 @@ class PaymentController {
                 $financeController->refreshFinance($store_id, date("Y-m-d"));
             }
 
-            updateStoreCache($store_id, 'activities');
-            updateStoreCache($store_id, 'orders');
-            updateStoreCache($store_id, 'payments');
-            updateStoreCache($store_id, 'finance');
+            $modules = ['activities', 'orders', 'payments', 'finance'];
+            if ($notified) $modules[] = 'notifications';
+            updateStoreCache($store_id, $modules);
             updateOrderTrigger($store_id, $order_id);
 
             echo json_encode(['success' => true, 'message' => 'Pembayaran berhasil dihapus.']);
@@ -349,6 +352,9 @@ class PaymentController {
 
             $this->recalculatePaymentStatus($order_id);
 
+            $notified = $changes && (new NotificationController($this->koneksi))->centerChanged('PAYMENT_UPDATE', $store_id, $administrator_id, [
+                'payment_id' => $payment_id, 'changes' => $changes, 'information' => $keterangan,
+            ], $order_id);
             $this->koneksi->commit();
 
             if (file_exists(__DIR__ . '/FinanceController.php')) {
@@ -357,10 +363,9 @@ class PaymentController {
                 $financeController->refreshFinance($store_id, date("Y-m-d"));
             }
 
-            updateStoreCache($store_id, 'activities');
-            updateStoreCache($store_id, 'orders');
-            updateStoreCache($store_id, 'payments');
-            updateStoreCache($store_id, 'finance');
+            $modules = ['activities', 'orders', 'payments', 'finance'];
+            if ($notified) $modules[] = 'notifications';
+            updateStoreCache($store_id, $modules);
             updateOrderTrigger($store_id, $order_id);
 
             echo json_encode(['success' => true, 'message' => 'Pembayaran berhasil diubah.']);
