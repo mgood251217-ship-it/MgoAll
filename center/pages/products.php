@@ -199,15 +199,14 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                             <td class="catalog-global-cell">
                                 <?php $globalProduct = $row['global_product']; ?>
                                 <?php if ($globalProduct): ?>
-                                    <small style="color:var(--color-success)">Terhubung</small><br>
                                     <?php if ($administratorAccess->isAll()): ?>
                                         <a href="/global-products?tab=prices&amp;global_id=<?= (int)$globalProduct['global_product_id'] ?>&amp;store_id=<?= (int)$data['current_store_id'] ?>"><?= htmlspecialchars($globalProduct['global_name'], ENT_QUOTES, 'UTF-8') ?></a>
                                     <?php else: ?>
                                         <?= htmlspecialchars($globalProduct['global_name'], ENT_QUOTES, 'UTF-8') ?>
                                     <?php endif; ?>
                                     <small style="display:block;color:var(--color-text-muted)">
-                                        Maklun dasar: <?= format_rupiah($globalProduct['reasonable_price']) ?><br>
-                                        Kegagalan dasar: <?= $data['global_failure_prices_ready'] ? format_rupiah($globalProduct['failed_price']) : 'Belum disiapkan' ?>
+                                        Maklun: <?= format_rupiah($globalProduct['reasonable_price']) ?><br>
+                                        Kegagalan: <?= $data['global_failure_prices_ready'] ? format_rupiah($globalProduct['failed_price']) : 'Belum disiapkan' ?>
                                     </small>
                                 <?php else: ?>
                                     <small style="color:var(--color-warning)"><?= !$data['global_products_ready'] ? 'Belum disiapkan' : (!empty($row['global_product_id']) ? 'Master tidak tersedia' : 'Belum terhubung') ?></small>
