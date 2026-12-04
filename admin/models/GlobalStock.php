@@ -174,16 +174,17 @@ class GlobalStock {
     }
 
     public function getMonthlyValues($store_id, $selected_month) {
-        $stmt = $this->koneksi->prepare("
-            SELECT global_stock_id, initial_stock, final_stock
-            FROM global_stock_monthly_values
-            WHERE store_id = ? AND month_year = ?
-        ");
-        $stmt->bind_param("is", $store_id, $selected_month);
-        $stmt->execute();
-        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-        return $result;
+        // Ambil saldo terakhir sampai bulan terpilih sekaligus untuk seluruh barang.
+        $stmt = $this->koneksi->prepare("SELECT m.global_stock_id, m.month_year,
+            CASE WHEN m.month_year = ? THEN m.initial_stock ELSE m.final_stock END AS initial_stock, m.final_stock
+            FROM global_stock_monthly_values m
+            JOIN (SELECT global_stock_id, MAX(month_year) AS latest_month
+                FROM global_stock_monthly_values WHERE store_id = ? AND month_year <= ? GROUP BY global_stock_id) latest
+                ON latest.global_stock_id = m.global_stock_id AND latest.latest_month = m.month_year
+            WHERE m.store_id = ?");
+        $stmt->bind_param('sisi', $selected_month, $store_id, $selected_month, $store_id);
+        $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
     }
 
     public function getDailyValues($store_id, $selected_month_param) {
