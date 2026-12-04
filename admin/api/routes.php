@@ -133,14 +133,8 @@ $router->add('get_store_global_stock', GlobalStockController::class, 'getAvailab
 $router->add('get_other_store_stock', GlobalStockController::class, 'getOtherStoresStocks', ['auth']);
 $router->add('deliveries_global_stock', GlobalStockController::class, 'getDeliveries', ['auth']);
 $router->add('categories_global_stock', GlobalStockController::class, 'getCategories', ['auth']);
-$router->add('create_category_global_stock', GlobalStockController::class, 'createCategory', ['auth']);
-$router->add('update_category_global_stock', GlobalStockController::class, 'updateCategory', ['auth']);
-$router->add('delete_category_global_stock', GlobalStockController::class, 'deleteCategory', ['auth']);
 $router->add('grouped_stock_global_stock', GlobalStockController::class, 'getGroupedStocks', ['auth']);
 $router->add('global_stocks_by_store', GlobalStockController::class, 'getStockByStoreId', ['auth']);
-$router->add('create_global_stock', GlobalStockController::class, 'createStock', ['auth']);
-$router->add('update_global_stock', GlobalStockController::class, 'updateStock', ['auth']);
-$router->add('delete_global_stock', GlobalStockController::class, 'deleteStock', ['auth']);
 $router->add('send_global_stock', GlobalStockController::class, 'sendStock', ['auth']);
 $router->add('update_daily_global_stock', GlobalStockController::class, 'updateDailyStock', ['auth']);
 

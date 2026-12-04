@@ -171,29 +171,11 @@ switch ($action) {
     case 'delete_failure':
         $failureController->delete();
         break;
-    case 'create_category_global_stock':
-        $globalStockController->createCategory();
-        break;
-    case 'update_category_global_stock':
-        $globalStockController->updateCategory();
-        break;
-    case 'create_global_stock':
-        $globalStockController->createStock();
-        break;
-    case 'update_global_stock':
-        $globalStockController->updateStock();
-        break;
     case 'send_global_stock':
         $globalStockController->sendStock();
         break;
     case 'update_daily_global_stock':
         $globalStockController->updateDailyStock();
-        break;
-    case 'delete_category_global_stock':
-        $globalStockController->deleteCategory();
-        break;
-    case 'delete_global_stock':
-        $globalStockController->deleteStock();
         break;
     default:
         send_json_response(false, 'Invalid action.');

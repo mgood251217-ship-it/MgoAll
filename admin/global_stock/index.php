@@ -156,8 +156,6 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="vertical-align: sub;"><path d="m21.426 11.095-17-8A.999.999 0 0 0 3.03 4.242L4.969 12 3.03 19.758a.998.998 0 0 0 1.396 1.147l17-8a1 1 0 0 0 0-1.81zM5.481 18.197l.839-3.357L12 12 6.32 9.16l-.839-3.357L18.651 12l-13.17 6.197z"/></svg> 
                         Kirim Barang
                     </button>
-                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addCategoryModal">+ Kategori</button>
-                    <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addStockModal">+ Barang</button>
                 </div>
             </div>
 
@@ -172,24 +170,9 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                         $current_theme = $theme_colors[$color_index % count($theme_colors)];
                         $color_index++;
                         
-                        $cat_id_for_edit = 0;
-                        foreach ($categories as $c) {
-                            if ($c['name'] === $cat_name) {
-                                $cat_id_for_edit = $c['id'];
-                                break;
-                            }
-                        }
             ?>
                 <div class="d-flex align-items-center hover-container">
                     <h4 class="category-title text-<?= $current_theme ?> mb-2">KATEGORI: <?= htmlspecialchars($cat_name) ?></h4>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" class="edit-icon ms-2 mt-3" title="Edit Kategori" onclick="openEditCategory(<?= $cat_id_for_edit ?>, '<?= htmlspecialchars($cat_name) ?>')">
-                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
-                    </svg>
-                    <?php if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] == true): ?>
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" class="delete-icon ms-1 mt-3" title="Hapus Kategori" onclick="deleteCategory(<?= $cat_id_for_edit ?>, '<?= htmlspecialchars($cat_name) ?>')">
-                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                        </svg>
-                    <?php endif; ?>
                 </div>
                 
                 <div class="table-responsive mb-4 shadow-sm rounded">
@@ -238,14 +221,6 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                                 
                                 <td class="hover-container">
                                     <?= htmlspecialchars($s['size']) ?>
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" class="edit-icon" title="Edit Barang" onclick="openEditStock(<?= $id ?>, '<?= htmlspecialchars($s['name']) ?>', '<?= htmlspecialchars($s['size']) ?>', <?= $s['global_stock_category_id'] ?>, <?= floatval($s['price']) ?>)">
-                                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
-                                    </svg>
-                                    <?php if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] == true): ?>
-                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" class="delete-icon" title="Hapus Barang" onclick="deleteStock(<?= $id ?>, '<?= htmlspecialchars($s['name']) ?>')">
-                                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                                        </svg>
-                                    <?php endif; ?>
                                 </td>
 
                                 <td class="text-end text-success fw-bold">
@@ -418,128 +393,6 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                 <div class="modal-footer bg-light">
                     <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Batal</button>
                     <button class="btn btn-info text-white px-4">Kirim Barang Sekarang</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="addCategoryModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form class="async-form">
-                <input type="hidden" name="action" value="create_category_global_stock">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title">Tambah Kategori</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="text" name="name" class="form-control" placeholder="Nama kategori" required>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-primary">Simpan</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="editCategoryModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form class="async-form">
-                <input type="hidden" name="action" value="update_category_global_stock">
-                <input type="hidden" name="id" id="edit_category_id">
-                <div class="modal-header bg-warning">
-                    <h5 class="modal-title">Edit Kategori</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="text" name="name" id="edit_category_name" class="form-control" required>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-warning">Simpan Perubahan</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="addStockModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form class="async-form">
-                <input type="hidden" name="action" value="create_global_stock">
-                <div class="modal-header bg-success text-white">
-                    <h5 class="modal-title">Tambah Barang</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Kategori</label>
-                        <select name="category_id" class="form-select" required>
-                            <option value="">Pilih Kategori</option>
-                            <?php foreach ($categories as $c): ?>
-                                <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Nama Barang (Jenis Bahan)</label>
-                        <input type="text" name="name" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Ukuran (UK)</label>
-                        <input type="text" name="size" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Harga Dasar</label>
-                        <input type="number" name="price" class="form-control" value="0" required>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-success">Simpan</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="editStockModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form class="async-form">
-                <input type="hidden" name="action" value="update_global_stock">
-                <input type="hidden" name="id" id="edit_stock_id">
-                <div class="modal-header bg-warning">
-                    <h5 class="modal-title">Edit Barang</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Kategori</label>
-                        <select name="category_id" id="edit_stock_category" class="form-select" required>
-                            <option value="">Pilih Kategori</option>
-                            <?php foreach ($categories as $c): ?>
-                                <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Nama Barang</label>
-                        <input type="text" name="name" id="edit_stock_name" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Ukuran (UK)</label>
-                        <input type="text" name="size" id="edit_stock_size" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Harga Dasar</label>
-                        <input type="number" name="price" id="edit_stock_price" class="form-control" required>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-warning">Simpan Perubahan</button>
                 </div>
             </form>
         </div>
@@ -1002,7 +855,7 @@ document.getElementById('to_store_select').addEventListener('change', function()
     const selectedStoreId = this.value;
     const targetSelect = document.getElementById('to_global_stock_select');
     
-    targetSelect.innerHTML = '<option value="">-- Pilih Barang --</option><option value="NEW" class="text-success fw-bold">+ BUAT SEBAGAI BARANG BARU (OTOMATIS)</option>';
+    targetSelect.innerHTML = '<option value="">-- Pilih Barang --</option>';
     
     if (selectedStoreId) {
         const filteredStocks = otherStoresStocks.filter(stock => stock.store_id == selectedStoreId);
@@ -1019,22 +872,6 @@ document.getElementById('to_store_select').addEventListener('change', function()
         targetSelect.innerHTML = '<option value="">-- Pilih Toko Tujuan Terlebih Dahulu --</option>';
     }
 });
-
-function openEditCategory(id, name) {
-    document.getElementById('edit_category_id').value = id;
-    document.getElementById('edit_category_name').value = name;
-    new bootstrap.Modal(document.getElementById('editCategoryModal')).show();
-}
-
-// PERUBAHAN: JS Parameter harga ditambah
-function openEditStock(id, name, size, cat_id, price) {
-    document.getElementById('edit_stock_id').value = id;
-    document.getElementById('edit_stock_name').value = name;
-    document.getElementById('edit_stock_size').value = size;
-    document.getElementById('edit_stock_category').value = cat_id;
-    document.getElementById('edit_stock_price').value = price; // Load data harga ke form
-    new bootstrap.Modal(document.getElementById('editStockModal')).show();
-}
 
 document.querySelectorAll('.async-form').forEach(form => {
     form.addEventListener('submit', async function(e) {
@@ -1102,45 +939,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 
-// FUNGSI HAPUS KATEGORI & BARANG (ADMIN ONLY)
-async function deleteCategory(id, name) {
-    if (confirm(`PERINGATAN: Anda yakin ingin menghapus Kategori "${name}" beserta SELURUH BARANG di dalamnya?\n\nTindakan ini akan menghapus riwayat stoknya juga dan tidak dapat dibatalkan.`)) {
-        sendDeleteRequest('delete_category_global_stock', id);
-    }
-}
-
-async function deleteStock(id, name) {
-    if (confirm(`Anda yakin ingin menghapus Barang "${name}"?\n\nRiwayat stok masuk dan keluar untuk barang ini akan ikut terhapus.`)) {
-        sendDeleteRequest('delete_global_stock', id);
-    }
-}
-
-async function sendDeleteRequest(action, id) {
-    const loading = document.getElementById('global-loading');
-    loading.classList.remove('d-none');
-    
-    const formData = new FormData();
-    formData.append('action', action);
-    formData.append('id', id);
-
-    try {
-        const response = await fetch(`../routes/?action=${action}&id=${id}`, {
-            method: 'POST',
-            body: formData
-        });
-        const result = await response.json();
-        
-        if (result.status === 'success') {
-            window.location.reload(); 
-        } else {
-            alert(result.message || 'Gagal menghapus data.');
-            loading.classList.add('d-none');
-        }
-    } catch (error) {
-        alert('Terjadi kesalahan koneksi saat menghapus.');
-        loading.classList.add('d-none');
-    }
-}
 </script>
 
 </body>
