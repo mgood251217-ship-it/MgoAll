@@ -507,53 +507,91 @@ class GlobalStockController {
 
     public function importCsv() {
         global $store_id;
-        if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] != true) {
-            die("Akses ditolak.");
+        if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] != true || (int)$store_id < 1) {
+            http_response_code(403);
+            send_json_response(false, 'Akses impor CSV ditolak. Anda bukan administrator.');
+        }
+        $upload = $_FILES['csv_file'] ?? null;
+        if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            http_response_code(400);
+            send_json_response(false, 'File CSV belum diterima atau gagal diunggah. Pilih file lalu coba lagi.');
+        }
+        $file = $upload['tmp_name'] ?? '';
+        $name = $upload['name'] ?? '';
+        if (!is_string($file) || !is_string($name) || strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'csv' || !is_uploaded_file($file)) {
+            http_response_code(400);
+            send_json_response(false, 'Pilih file CSV yang valid.');
         }
 
-        $imported_count = 0;
-        $updated_count = 0;
-
-        if (isset($_FILES['csv_file']) && $_FILES['csv_file']['error'] == 0) {
-            $file = $_FILES['csv_file']['tmp_name'];
-            $handle = fopen($file, "r");
-
-            fgetcsv($handle, 1000, ",", "\"", "\\");
-
-            while (($data = fgetcsv($handle, 1000, ",", "\"", "\\")) !== FALSE) {
-                if (count($data) == 1 && strpos($data[0], ';') !== false) {
-                    $data = explode(';', $data[0]);
+        $handle = null; $transaction = false; $failure = null;
+        $imported_count = $updated_count = $unchanged_count = 0;
+        try {
+            $handle = fopen($file, 'r');
+            if (!$handle) throw new RuntimeException('File CSV tidak dapat dibaca.');
+            $header = fgets($handle);
+            if ($header === false) throw new InvalidArgumentException('File CSV kosong.');
+            if (str_starts_with($header, "\xEF\xBB\xBF")) $header = substr($header, 3);
+            $delimiter = null;
+            foreach ([',', ';'] as $separator) {
+                $columns = array_map(function ($value) { return strtolower(trim((string)$value)); }, str_getcsv($header, $separator, '"', ''));
+                if ($columns === ['nama kategori', 'nama barang', 'ukuran', 'harga dasar']) { $delimiter = $separator; break; }
+            }
+            if ($delimiter === null) throw new InvalidArgumentException('Header CSV harus: Nama Kategori, Nama Barang, Ukuran, Harga Dasar. Gunakan format Export CSV dan encoding UTF-8.');
+            if (!$this->koneksi->begin_transaction()) throw new RuntimeException('Transaksi impor gagal dimulai.');
+            $transaction = true;
+            if (count($this->globalStockModel->lockTransferStores($store_id, $store_id)) !== 1) throw new RuntimeException('Cabang tidak tersedia.');
+            $categories = []; $row_number = 1;
+            while (($data = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
+                $row_number++;
+                $data = array_map(function ($value) { return trim((string)$value); }, $data);
+                if (!array_filter($data, function ($value) { return $value !== ''; })) continue;
+                if (count($data) !== 4 || $data[0] === '' || $data[1] === '') {
+                    throw new InvalidArgumentException('Baris ' . $row_number . ': wajib empat kolom serta nama kategori dan barang.');
                 }
-
-                $cat_name  = isset($data[0]) ? trim($this->globalStockModel->escapeCsvValue($data[0])) : '';
-                $item_name = isset($data[1]) ? trim($this->globalStockModel->escapeCsvValue($data[1])) : '';
-                $size      = isset($data[2]) ? trim($this->globalStockModel->escapeCsvValue($data[2])) : '';
-                $price     = isset($data[3]) ? (float)$data[3] : 0;
-
-                if (empty($cat_name) || empty($item_name)) continue;
-
-                $cat_name_lower = strtolower($cat_name);
-                $item_name_lower = strtolower($item_name);
-                $size_lower = strtolower($size);
-
-                $category = $this->globalStockModel->findImportedCategory($store_id, $cat_name_lower);
-                $cat_id = $category ? $category['id'] : $this->globalStockModel->createImportedCategory($store_id, $cat_name);
-                $item = $this->globalStockModel->findImportedStock($store_id, $cat_id, $item_name_lower, $size_lower);
+                $price = str_replace(',', '.', $data[3]);
+                $price = moneyInputDecimal($price === '' ? '0' : $price);
+                if ($price === null || moneyCents($price) < 0) throw new InvalidArgumentException('Baris ' . $row_number . ': harga tidak valid. Gunakan angka seperti 5000 atau 5000.50 tanpa pemisah ribuan.');
+                if (!isset($categories[$data[0]])) {
+                    $category = $this->globalStockModel->findImportedCategory($store_id, $data[0]);
+                    $categories[$data[0]] = $category ? (int)$category['id'] : $this->globalStockModel->createImportedCategory($store_id, $data[0]);
+                    if (!$categories[$data[0]]) throw new RuntimeException('Kategori gagal disimpan.');
+                }
+                $category_id = $categories[$data[0]];
+                $item = $this->globalStockModel->findImportedStock($store_id, $category_id, $data[1], $data[2]);
                 if (!$item) {
-                    $this->globalStockModel->createImportedStock($store_id, $cat_id, $item_name, $size, $price);
+                    if (!$this->globalStockModel->createImportedStock($store_id, $category_id, $data[1], $data[2], $price)) throw new RuntimeException('Barang gagal disimpan.');
                     $imported_count++;
-                } elseif ($price > 0) {
-                    $this->globalStockModel->updateImportedPrice($item['id'], $price);
+                } elseif (moneyCents($price) > 0 && moneyCents($price) !== moneyCents($item['price'])) {
+                    if (!$this->globalStockModel->updateImportedPrice($item['id'], $price, $store_id)) throw new RuntimeException('Harga gagal diperbarui.');
                     $updated_count++;
+                } else {
+                    $unchanged_count++;
                 }
             }
-            fclose($handle);
-
-            $_SESSION['success'] = "Berhasil: $imported_count barang baru ditambahkan, dan harga $updated_count barang di-update.";
-        } else {
-            $_SESSION['error'] = "Gagal mengunggah file CSV.";
+            if (!feof($handle)) throw new RuntimeException('Pembacaan CSV terputus.');
+            if ($imported_count + $updated_count + $unchanged_count === 0) throw new InvalidArgumentException('CSV tidak berisi data barang.');
+            if (!$this->koneksi->commit()) throw new RuntimeException('Impor gagal disimpan.');
+            $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            if (!($e instanceof InvalidArgumentException)) error_log('Import global stock CSV: ' . $e->getMessage());
+            $failure = $e;
+        } finally {
+            if (is_resource($handle)) fclose($handle);
         }
-        updateStoreCache($store_id, 'global_stocks');
-        send_json_response(true, "Berhasil import product");
+        if ($failure) {
+            http_response_code($failure instanceof InvalidArgumentException ? 400 : 500);
+            send_json_response(false, $failure instanceof InvalidArgumentException ? $failure->getMessage() . ' Tidak ada perubahan yang disimpan.' : 'Impor gagal. Seluruh perubahan dibatalkan.');
+        }
+        $message = 'Impor selesai: ' . $imported_count . ' barang baru, ' . $updated_count . ' harga diperbarui, ' . $unchanged_count . ' tidak berubah.';
+        $cache_updated = true;
+        if ($imported_count + $updated_count > 0) try { updateStoreCache($store_id, 'global_stocks'); }
+        catch (Throwable $e) {
+            $cache_updated = false;
+            error_log('Import global stock CSV cache: ' . $e->getMessage());
+            $message .= ' Cache belum diperbarui. Gunakan Refresh.';
+        }
+        $_SESSION['success'] = $message;
+        send_json_response(true, $message, compact('imported_count', 'updated_count', 'unchanged_count', 'cache_updated'));
     }
 }
