@@ -182,6 +182,7 @@ class GlobalStockController {
     private function groupedStocks($categories = null) {
         global $store_id;
         $selected_month = $this->selectedMonth();
+        $days_in_month = (int)date('t', strtotime($selected_month . '-01'));
         $selected_month_param = $selected_month . '%';
 
         $categories = $categories ?? $this->globalStockModel->getCategories($store_id);
@@ -195,7 +196,7 @@ class GlobalStockController {
             $stocks[$id]['sa_akhir'] = 0;
             $stocks[$id]['daily'] = [];
 
-            for ($i = 1; $i <= 31; $i++) {
+            for ($i = 1; $i <= $days_in_month; $i++) {
                 $stocks[$id]['daily'][$i] = ['sm' => 0, 'sk' => 0, 'transfer_in' => 0, 'transfer_out' => 0];
             }
         }
@@ -214,8 +215,8 @@ class GlobalStockController {
         $daily_list = $this->globalStockModel->getDailyValues($store_id, $selected_month_param);
 
         foreach ($daily_list as $row) {
-            if (isset($stocks[$row['global_stock_id']])) {
-                $day = (int)$row['day_date'];
+            $day = (int)$row['day_date'];
+            if (isset($stocks[$row['global_stock_id']]['daily'][$day])) {
                 $stocks[$row['global_stock_id']]['daily'][$day]['sm'] += $row['stock_in'];
                 $stocks[$row['global_stock_id']]['daily'][$day]['sk'] += $row['stock_out'];
                 if (!isset($monthly_snapshots[$row['global_stock_id']])) {
