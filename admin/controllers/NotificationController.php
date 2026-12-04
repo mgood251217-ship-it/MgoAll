@@ -61,6 +61,11 @@ class NotificationController {
         return 'Rp ' . (str_ends_with($number, ',00') ? substr($number, 0, -3) : $number);
     }
 
+    private function timestamp($value) {
+        if (!$value) return null;
+        return (new DateTimeImmutable($value, new DateTimeZone(Notification::TIME_ZONE)))->format(DateTimeInterface::ATOM);
+    }
+
     private function describe($row, $context = []) {
         $data = json_decode($row['data'] ?? '', true);
         $values = is_array($data) ? array_filter($data, 'is_scalar') : [];
@@ -90,7 +95,7 @@ class NotificationController {
         return [
             'id' => (int)$row['id'], 'code' => $row['code'], 'title' => $row['title'],
             'message' => $message,
-            'created_at' => $row['created_at'], 'read_at' => $row['read_at'],
+            'created_at' => $this->timestamp($row['created_at']), 'read_at' => $this->timestamp($row['read_at']),
             'order_date' => $row['order_date'] ? substr($row['order_date'], 0, 10) : null,
             'active' => $maklun && (bool)$row['active']
         ];
