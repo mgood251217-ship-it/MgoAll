@@ -14,6 +14,15 @@ $administratorAccess = new AdministratorAccessController($koneksi);
 $administratorAccess->enforce($action, $_POST);
 
 switch ($action) {
+    case 'add_global_stock':
+    case 'edit_global_stock':
+    case 'delete_global_stock':
+    case 'add_global_stock_category':
+    case 'edit_global_stock_category':
+    case 'delete_global_stock_category':
+        require_once __DIR__ . '/../controllers/GlobalStockController.php';
+        (new CenterGlobalStockController($koneksi))->handleCatalog($action);
+        break;
     case 'get_global_product_links':
         require_once __DIR__ . '/../controllers/GlobalProductController.php';
         (new GlobalProductController($koneksi))->getLinkOptions();
