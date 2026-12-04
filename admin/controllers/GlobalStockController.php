@@ -10,6 +10,24 @@ class GlobalStockController {
         $this->globalStockModel = new GlobalStock($koneksi);
     }
 
+    private function requireCategory($id, $store_id) {
+        $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$id || !$this->globalStockModel->getCategory($id, $store_id)) {
+            http_response_code(404);
+            send_json_response(false, 'Kategori tidak ditemukan di cabang ini.');
+        }
+    }
+
+    private function requireStock($id, $store_id) {
+        $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $stock = $id ? $this->globalStockModel->getGlobalStocksByStoreId($id, $store_id) : null;
+        if (!$stock) {
+            http_response_code(404);
+            send_json_response(false, 'Barang tidak ditemukan di cabang ini.');
+        }
+        return $stock;
+    }
+
     public function index() {
         $selected_month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
         $days_in_month = date('t', strtotime($selected_month . '-01'));
@@ -150,6 +168,8 @@ class GlobalStockController {
         $data = new stdClass();
         $data->id = $_POST['id'] ?? 0;
         $data->name = $_POST['name'] ?? '';
+        $data->store_id = $store_id;
+        $this->requireCategory($data->id, $store_id);
 
         if ($this->globalStockModel->updateGlobalStockCategory($data)) {
             updateStoreCache($store_id, 'global_stocks');
@@ -169,8 +189,9 @@ class GlobalStockController {
 
         $id = (int) $_POST['id'];
 
+        $this->requireCategory($id, $store_id);
         $items = $this->globalStockModel->getCategoryStockIds($id, $store_id);
-        $this->globalStockModel->deleteCategoryStockHistory(array_column($items, 'id'));
+        $this->globalStockModel->deleteCategoryStockHistory(array_column($items, 'id'), $store_id);
         $this->globalStockModel->deleteCategoryStocks($id, $store_id);
 
         if ($this->globalStockModel->deleteCategory($id, $store_id)) {
@@ -191,6 +212,7 @@ class GlobalStockController {
         $data->price = $_POST['price'] ?? 0;
         $data->global_stock_category_id = $_POST['category_id'] ?? 0;
         $data->store_id = $store_id ?? 0;
+        $this->requireCategory($data->global_stock_category_id, $store_id);
 
         if ($this->globalStockModel->createGlobalStock($data)) {
             updateStoreCache($store_id, 'global_stocks');
@@ -210,6 +232,9 @@ class GlobalStockController {
         $data->size = $_POST['size'] ?? '';
         $data->price = $_POST['price'] ?? 0;
         $data->category_id = $_POST['category_id'] ?? 0;
+        $data->store_id = $store_id;
+        $this->requireStock($data->id, $store_id);
+        $this->requireCategory($data->category_id, $store_id);
 
         if ($this->globalStockModel->updateGlobalStock($data)) {
             updateStoreCache($store_id, 'global_stocks');
@@ -229,7 +254,8 @@ class GlobalStockController {
 
         $id = (int) $_POST['id'];
 
-        $this->globalStockModel->deleteStockHistory($id);
+        $this->requireStock($id, $store_id);
+        $this->globalStockModel->deleteStockHistory($id, $store_id);
         if ($this->globalStockModel->deleteStock($id, $store_id)) {
             updateStoreCache($store_id, 'global_stocks');
             send_json_response(true, "Barang beserta riwayatnya berhasil dihapus.");
@@ -248,13 +274,14 @@ class GlobalStockController {
         $date                = $_POST['date'];
         $month_year          = date('Y-m', strtotime($date));
 
-        $item = $this->globalStockModel->getGlobalStocksByStoreId($global_stock_id, $store_id);
-
-        if (!$item) {
-            $_SESSION['error'] = "Barang tidak ditemukan atau tidak memiliki akses.";
-            echo json_encode(['status' => 'error', 'message' => 'Barang tidak ditemukan.']);
-            exit;
+        $item = $this->requireStock($global_stock_id, $store_id);
+        $to_store_id = filter_var($to_store_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$to_store_id || !$this->globalStockModel->getStore($to_store_id)) {
+            http_response_code(404);
+            send_json_response(false, 'Cabang tujuan tidak ditemukan.');
         }
+        // Tujuan boleh cabang lain, tetapi barang penerimanya wajib milik cabang tersebut.
+        if ($to_global_stock_id_input !== 'NEW') $this->requireStock($to_global_stock_id_input, $to_store_id);
 
         if ($to_global_stock_id_input === 'NEW') {
             $category = $this->globalStockModel->findDestinationCategory($to_store_id, $item['cat_name']);
@@ -296,6 +323,7 @@ class GlobalStockController {
         $date            = $_POST['date'];
         $month_year      = date('Y-m', strtotime($date));
 
+        $this->requireStock($global_stock_id, $store_id);
         $daily = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date);
         if ($daily) {
             $this->globalStockModel->updateDailyStock($daily['id'], $stock_in, $stock_out);
@@ -331,7 +359,7 @@ class GlobalStockController {
             $this->globalStockModel->updateMonthlyFinal($month['id'], $m_final);
             $running_initial = $m_final;
         }
-        $this->globalStockModel->updateCurrentStock($stock_id);
+        $this->globalStockModel->updateCurrentStock($stock_id, $store_id);
     }
 
     public function exportCsv() {
