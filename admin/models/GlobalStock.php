@@ -23,8 +23,9 @@ class GlobalStock {
         return $result;
     }
 
-    public function getCategory($id, $store_id) {
-        $stmt = $this->koneksi->prepare('SELECT id FROM global_stock_categories WHERE id = ? AND store_id = ?');
+    public function getCategory($id, $store_id, $lock = false) {
+        $locking = $lock ? ' FOR UPDATE' : '';
+        $stmt = $this->koneksi->prepare("SELECT id FROM global_stock_categories WHERE id = ? AND store_id = ?$locking");
         $stmt->bind_param('ii', $id, $store_id);
         $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
         return $row;
@@ -254,13 +255,15 @@ class GlobalStock {
         foreach (['global_stock_daily_values', 'global_stock_monthly_values'] as $table) {
             $stmt = $this->koneksi->prepare("DELETE FROM $table WHERE store_id = ? AND global_stock_id IN ($owned)");
             $stmt->bind_param(str_repeat('i', count($params)), ...$params);
-            $stmt->execute(); $stmt->close();
+            if (!$stmt->execute()) throw new RuntimeException('Riwayat stok gagal dihapus.');
+            $stmt->close();
         }
         $params = array_merge($params, $params);
         $stmt = $this->koneksi->prepare("DELETE FROM global_stock_deliveries
             WHERE (store_id = ? AND global_stock_id IN ($owned)) OR (to_store_id = ? AND to_global_stock_id IN ($owned))");
         $stmt->bind_param(str_repeat('i', count($params)), ...$params);
-        $stmt->execute(); $stmt->close();
+        if (!$stmt->execute()) throw new RuntimeException('Riwayat pengiriman gagal dihapus.');
+        $stmt->close();
     }
 
     public function deleteCategory($id, $store_id) {

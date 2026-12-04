@@ -2,14 +2,103 @@
 require_once __DIR__ . '/../models/GlobalStock.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
+require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 
 class GlobalStockController {
     private $globalStockModel;
     private $koneksi;
+    private $authMiddleware;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
+        $this->authMiddleware = new AuthMiddleware($koneksi);
         $this->globalStockModel = new GlobalStock($koneksi);
+    }
+
+    private function requireStore() {
+        global $store_id;
+        if (!filter_var($store_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+            http_response_code(403);
+            send_json_response(false, 'Sesi cabang tidak valid. Silakan login kembali.');
+        }
+    }
+
+    private function requireCatalogAccess() {
+        $this->requireStore();
+        if (!$this->authMiddleware->isAdminOrManager()) {
+            http_response_code(403);
+            send_json_response(false, 'Akses ditolak. Pengelolaan kategori/barang serta impor dan ekspor hanya untuk ADMIN atau MANAGER.');
+        }
+    }
+
+    private function catalogData($stock = false) {
+        $this->requireCatalogAccess();
+        global $store_id;
+        $data = (object)['store_id' => $store_id, 'id' => $_POST['id'] ?? 0];
+        $data->name = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
+        if ($data->name === '') {
+            http_response_code(400);
+            send_json_response(false, 'Nama wajib diisi.');
+        }
+        if ($stock) {
+            $data->size = $_POST['size'] ?? '';
+            $data->price = moneyInputDecimal(($_POST['price'] ?? '') === '' ? '0' : $_POST['price']);
+            if (!is_string($data->size) || $data->price === null || moneyCents($data->price) < 0) {
+                http_response_code(400);
+                send_json_response(false, 'Ukuran atau harga barang tidak valid.');
+            }
+            $data->size = trim($data->size);
+            $data->category_id = $data->global_stock_category_id = $_POST['category_id'] ?? 0;
+        }
+        return $data;
+    }
+
+    private function saveCatalog($operation, $message, $stock_id = null, $category_id = null) {
+        $this->requireCatalogAccess();
+        global $store_id;
+        if ($stock_id !== null) $this->requireStock($stock_id, $store_id);
+        if ($category_id !== null) $this->requireCategory($category_id, $store_id);
+        $transaction = false;
+        try {
+            if (!$this->koneksi->begin_transaction()) throw new RuntimeException('Transaksi gagal dimulai.');
+            $transaction = true;
+            if (count($this->globalStockModel->lockTransferStores($store_id, $store_id)) !== 1) throw new RuntimeException('Cabang tidak tersedia.');
+            if (($stock_id !== null && !$this->globalStockModel->getGlobalStocksByStoreId($stock_id, $store_id, true))
+                || ($category_id !== null && !$this->globalStockModel->getCategory($category_id, $store_id, true))) {
+                throw new OutOfBoundsException('Barang atau kategori sudah tidak tersedia. Muat ulang data.');
+            }
+            if (!$operation() || !$this->koneksi->commit()) throw new RuntimeException('Perubahan gagal disimpan.');
+            $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            error_log('Global stock catalog: ' . $e->getMessage());
+            http_response_code($e instanceof OutOfBoundsException ? 404 : 500);
+            send_json_response(false, $e instanceof OutOfBoundsException ? $e->getMessage() : 'Perubahan gagal disimpan. Seluruh perubahan dibatalkan.');
+        }
+        try { updateStoreCache($store_id, 'global_stocks'); }
+        catch (Throwable $e) {
+            error_log('Global stock catalog cache: ' . $e->getMessage());
+            send_json_response(true, $message . ' Cache belum diperbarui. Gunakan Refresh.', ['cache_updated' => false]);
+        }
+        send_json_response(true, $message, ['cache_updated' => true]);
+    }
+
+    private function readStock($operation) {
+        try { return $operation(); }
+        catch (Throwable $e) {
+            error_log('Read global stock: ' . $e->getMessage());
+            http_response_code(500);
+            send_json_response(false, 'Data stok belum dapat dimuat. Silakan coba lagi.');
+        }
+    }
+
+    private function selectedMonth() {
+        $month = $_GET['month'] ?? date('Y-m');
+        if (!is_string($month) || !preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $month) || (int)substr($month, 0, 4) < 1000) {
+            http_response_code(400);
+            send_json_response(false, 'Bulan tidak valid. Gunakan format YYYY-MM.');
+        }
+        return $month;
     }
 
     private function requireCategory($id, $store_id) {
@@ -31,7 +120,8 @@ class GlobalStockController {
     }
 
     public function index() {
-        $selected_month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
+        $this->requireStore();
+        $selected_month = $this->selectedMonth();
         $days_in_month = date('t', strtotime($selected_month . '-01'));
 
         $available_stores = $this->getAvailableStores();
@@ -55,34 +145,43 @@ class GlobalStockController {
     }
 
     public function getAvailableStores() {
+        $this->requireStore();
         global $store_id;
 
-        return $this->globalStockModel->getAvailableStores($store_id);
+        return $this->readStock(function () use ($store_id) { return $this->globalStockModel->getAvailableStores($store_id); });
     }
 
     public function getOtherStoresStocks() {
+        $this->requireStore();
         global $store_id;
 
-        return $this->globalStockModel->getOtherStoresStocks($store_id);
+        return $this->readStock(function () use ($store_id) { return $this->globalStockModel->getOtherStoresStocks($store_id); });
     }
 
     public function getDeliveries() {
+        $this->requireStore();
         global $store_id;
-        $selected_month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
+        $selected_month = $this->selectedMonth();
         $selected_month_param = $selected_month . '%';
 
-        return $this->globalStockModel->getDeliveries($store_id, $selected_month_param);
+        return $this->readStock(function () use ($store_id, $selected_month_param) { return $this->globalStockModel->getDeliveries($store_id, $selected_month_param); });
     }
 
     public function getCategories() {
+        $this->requireStore();
         global $store_id;
 
-        return $this->globalStockModel->getCategories($store_id);
+        return $this->readStock(function () use ($store_id) { return $this->globalStockModel->getCategories($store_id); });
     }
 
     public function getGroupedStocks($categories = null) {
+        $this->requireStore();
+        return $this->readStock(function () use ($categories) { return $this->groupedStocks($categories); });
+    }
+
+    private function groupedStocks($categories = null) {
         global $store_id;
-        $selected_month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
+        $selected_month = $this->selectedMonth();
         $selected_month_param = $selected_month . '%';
 
         $categories = $categories ?? $this->globalStockModel->getCategories($store_id);
@@ -157,132 +256,53 @@ class GlobalStockController {
     }
 
     public function getStockByStoreId() {
-        $store_id = isset($_GET['store_id']) ? $_GET['store_id'] : 0;
-
-        return $this->globalStockModel->getStockByStoreId($store_id);
+        $this->requireStore();
+        $target = filter_var($_GET['store_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$target) { http_response_code(404); send_json_response(false, 'Cabang tujuan tidak ditemukan.'); }
+        return $this->readStock(function () use ($target) { return $this->globalStockModel->getStockByStoreId($target); });
     }
 
     public function createCategory() {
-        global $store_id;
-        header('Content-Type: application/json');
-        $data = new stdClass();
-        $data->name = $_POST['name'] ?? '';
-        $data->store_id = $store_id;
-
-        if ($this->globalStockModel->createGlobalStockCategory($data)) {
-            updateStoreCache($store_id, 'global_stocks');
-            send_json_response(true, 'Kategori berhasil ditambahkan.');
-        } else {
-            send_json_response(false, 'Gagal menambahkan kategori.');
-        }
-        exit;
+        $data = $this->catalogData();
+        $this->saveCatalog(function () use ($data) { return $this->globalStockModel->createGlobalStockCategory($data); }, 'Kategori berhasil ditambahkan.');
     }
 
     public function updateCategory() {
-        header('Content-Type: application/json');
-
-        global $store_id;
-        $data = new stdClass();
-        $data->id = $_POST['id'] ?? 0;
-        $data->name = $_POST['name'] ?? '';
-        $data->store_id = $store_id;
-        $this->requireCategory($data->id, $store_id);
-
-        if ($this->globalStockModel->updateGlobalStockCategory($data)) {
-            updateStoreCache($store_id, 'global_stocks');
-            send_json_response(true, 'Kategori berhasil diperbarui.');
-        } else {
-            send_json_response(false, 'Gagal memperbarui kategori.');
-        }
-        exit;
+        $data = $this->catalogData();
+        $this->saveCatalog(function () use ($data) { return $this->globalStockModel->updateGlobalStockCategory($data); }, 'Kategori berhasil diperbarui.', null, $data->id);
     }
 
     public function deleteCategory() {
         global $store_id;
-        if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] != true) {
-            echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Anda bukan admin.']);
-            exit;
-        }
-
-        $id = (int) $_POST['id'];
-
-        $this->requireCategory($id, $store_id);
-        $items = $this->globalStockModel->getCategoryStockIds($id, $store_id);
-        $this->globalStockModel->deleteCategoryStockHistory(array_column($items, 'id'), $store_id);
-        $this->globalStockModel->deleteCategoryStocks($id, $store_id);
-
-        if ($this->globalStockModel->deleteCategory($id, $store_id)) {
-            updateStoreCache($store_id, 'global_stocks');
-            send_json_response(true, "Kategori dan seluruh barang di dalamnya berhasil dihapus.");
-        } else {
-            send_json_response(false, "Gagal menghapus kategori");
-        }
-        exit;
+        $id = $_POST['id'] ?? 0;
+        $this->saveCatalog(function () use ($id, $store_id) {
+            $items = $this->globalStockModel->getCategoryStockIds($id, $store_id);
+            $this->globalStockModel->deleteCategoryStockHistory(array_column($items, 'id'), $store_id);
+            return $this->globalStockModel->deleteCategoryStocks($id, $store_id) && $this->globalStockModel->deleteCategory($id, $store_id);
+        }, 'Kategori dan seluruh barang di dalamnya berhasil dihapus.', null, $id);
     }
 
     public function createStock() {
-        global $store_id;
-        header('Content-Type: application/json');
-        $data = new stdClass();
-        $data->name = $_POST['name'] ?? '';
-        $data->size = $_POST['size'] ?? '';
-        $data->price = $_POST['price'] ?? 0;
-        $data->global_stock_category_id = $_POST['category_id'] ?? 0;
-        $data->store_id = $store_id ?? 0;
-        $this->requireCategory($data->global_stock_category_id, $store_id);
-
-        if ($this->globalStockModel->createGlobalStock($data)) {
-            updateStoreCache($store_id, 'global_stocks');
-            send_json_response(true, 'Barang stok berhasil ditambahkan.');
-        } else {
-            send_json_response(false, 'Gagal menambahkan barang stok.');
-        }
-        exit;
+        $data = $this->catalogData(true);
+        $this->saveCatalog(function () use ($data) { return $this->globalStockModel->createGlobalStock($data); }, 'Barang stok berhasil ditambahkan.', null, $data->category_id);
     }
 
     public function updateStock() {
-        global $store_id;
-        header('Content-Type: application/json');
-        $data = new stdClass();
-        $data->id = $_POST['id'] ?? 0;
-        $data->name = $_POST['name'] ?? '';
-        $data->size = $_POST['size'] ?? '';
-        $data->price = $_POST['price'] ?? 0;
-        $data->category_id = $_POST['category_id'] ?? 0;
-        $data->store_id = $store_id;
-        $this->requireStock($data->id, $store_id);
-        $this->requireCategory($data->category_id, $store_id);
-
-        if ($this->globalStockModel->updateGlobalStock($data)) {
-            updateStoreCache($store_id, 'global_stocks');
-            send_json_response(true, 'Barang stok berhasil diperbarui.');
-        } else {
-            send_json_response(false, 'Gagal memperbarui barang stok.');
-        }
-        exit;
+        $data = $this->catalogData(true);
+        $this->saveCatalog(function () use ($data) { return $this->globalStockModel->updateGlobalStock($data); }, 'Barang stok berhasil diperbarui.', $data->id, $data->category_id);
     }
 
     public function deleteStock() {
         global $store_id;
-        if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] != true) {
-            echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Anda bukan admin.']);
-            exit;
-        }
-
-        $id = (int) $_POST['id'];
-
-        $this->requireStock($id, $store_id);
-        $this->globalStockModel->deleteStockHistory($id, $store_id);
-        if ($this->globalStockModel->deleteStock($id, $store_id)) {
-            updateStoreCache($store_id, 'global_stocks');
-            send_json_response(true, "Barang beserta riwayatnya berhasil dihapus.");
-        } else {
-            send_json_response(false, "Gagal menghapus barang");
-        }
-        exit;
+        $id = $_POST['id'] ?? 0;
+        $this->saveCatalog(function () use ($id, $store_id) {
+            $this->globalStockModel->deleteStockHistory($id, $store_id);
+            return $this->globalStockModel->deleteStock($id, $store_id);
+        }, 'Barang beserta riwayatnya berhasil dihapus.', $id);
     }
 
     public function sendStock() {
+        $this->requireStore();
         global $store_id;
         $global_stock_id = filter_var($_POST['global_stock_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $to_store_id = $_POST['to_store_id'] ?? null;
@@ -386,6 +406,7 @@ class GlobalStockController {
     }
 
     public function updateDailyStock() {
+        $this->requireStore();
         global $store_id;
         $global_stock_id = $_POST['global_stock_id'] ?? 0;
         $stock_in = $_POST['stock_in'] ?? '';
@@ -477,40 +498,40 @@ class GlobalStockController {
     }
 
     public function exportCsv() {
+        $this->requireCatalogAccess();
         global $store_id;
-        if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] != true) {
-            die("Akses ditolak.");
-        }
-
-        $filename = "Master_Barang_" . date('Y-m-d') . ".csv";
-
-        header('Content-Type: text/csv');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-        $output = fopen('php://output', 'w');
-
-        fputcsv($output, ['Nama Kategori', 'Nama Barang', 'Ukuran', 'Harga Dasar'], ",", '"', "");
-
-        $result = $this->globalStockModel->getExportStocks($store_id);
-        while ($row = $result->fetch_assoc()) {
-            fputcsv($output, [
-                $row['cat_name'],
-                $row['item_name'],
-                $row['size'],
-                $row['price']
-            ], ",", '"', "");
+        $output = null; $csv = '';
+        try {
+            $result = $this->globalStockModel->getExportStocks($store_id);
+            if (!$result) throw new RuntimeException('Data ekspor tidak dapat dibaca.');
+            $output = fopen('php://temp', 'w+');
+            if (!$output || fputcsv($output, ['Nama Kategori', 'Nama Barang', 'Ukuran', 'Harga Dasar'], ',', '"', '') === false) {
+                throw new RuntimeException('File ekspor tidak dapat dibuat.');
+            }
+            while ($row = $result->fetch_assoc()) {
+                if (fputcsv($output, [$row['cat_name'], $row['item_name'], $row['size'], $row['price']], ',', '"', '') === false) {
+                    throw new RuntimeException('Penulisan CSV gagal.');
+                }
+            }
+            if (!rewind($output)) throw new RuntimeException('CSV tidak dapat dibaca.');
+            $csv = stream_get_contents($output);
+            if ($csv === false) throw new RuntimeException('Pembacaan CSV gagal.');
+        } catch (Throwable $e) {
+            if (is_resource($output)) fclose($output);
+            error_log('Export global stock CSV: ' . $e->getMessage());
+            http_response_code(500);
+            send_json_response(false, 'Ekspor CSV gagal. Tidak ada file yang dibuat.');
         }
         fclose($output);
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="Master_Barang_' . date('Y-m-d') . '.csv"');
+        echo $csv;
         exit;
-
     }
 
     public function importCsv() {
+        $this->requireCatalogAccess();
         global $store_id;
-        if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] != true || (int)$store_id < 1) {
-            http_response_code(403);
-            send_json_response(false, 'Akses impor CSV ditolak. Anda bukan administrator.');
-        }
         $upload = $_FILES['csv_file'] ?? null;
         if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
             http_response_code(400);
