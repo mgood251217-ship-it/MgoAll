@@ -1,6 +1,8 @@
 <?php
 
 class Notification {
+    public const TIME_ZONE = 'Asia/Jakarta';
+
     private $db;
     private $ready;
     private $types = [];
@@ -34,8 +36,9 @@ class Notification {
         $type = $this->getType($code);
         if (!$type) throw new RuntimeException('Jenis notifikasi belum tersedia. Jalankan notifications.sql.');
         $json = $data ? json_encode((object)$data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null;
-        $this->query('INSERT INTO store_notifications (notification_type_id, store_id, source_store_id, order_id, order_item_id, data)
-            VALUES (?, ?, ?, ?, ?, ?)', [$type['id'], $store, $source, $order, $item, $json]);
+        $createdAt = (new DateTimeImmutable('now', new DateTimeZone(self::TIME_ZONE)))->format('Y-m-d H:i:s');
+        $this->query('INSERT INTO store_notifications (notification_type_id, store_id, source_store_id, order_id, order_item_id, data, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)', [$type['id'], $store, $source, $order, $item, $json, $createdAt]);
         return (int)$this->db->insert_id;
     }
 
@@ -97,7 +100,8 @@ class Notification {
 
     public function markRead($store, $id, $all) {
         $comparison = $all ? '<=' : '=';
-        $this->query("UPDATE store_notifications SET read_at = COALESCE(read_at, NOW()) WHERE store_id = ? AND id $comparison ?", [$store, $id]);
+        $readAt = (new DateTimeImmutable('now', new DateTimeZone(self::TIME_ZONE)))->format('Y-m-d H:i:s');
+        $this->query("UPDATE store_notifications SET read_at = COALESCE(read_at, ?) WHERE store_id = ? AND id $comparison ?", [$readAt, $store, $id]);
         return $all || (bool)($this->query('SELECT id FROM store_notifications WHERE store_id = ? AND id = ?', [$store, $id])[0] ?? null);
     }
 }
