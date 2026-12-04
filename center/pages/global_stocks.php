@@ -68,6 +68,8 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         <div class="stock-toolbar">
             <?php if ($data['store'] && $permissions['add_global_stock']): ?><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockItemModal" <?= !$data['categories'] ? 'disabled' : '' ?>>Tambah Barang</button><?php endif; ?>
             <?php if ($data['store'] && ($permissions['add_global_stock_category'] || $permissions['edit_global_stock_category'] || $permissions['delete_global_stock_category'])): ?><button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockCategoryModal">Kelola Kategori</button><?php endif; ?>
+            <?php if ($data['store'] && $permissions['export_global_stock']): ?><a class="btn-secondary-custom" href="<?= $escape($catalogAction . 'export_global_stock&' . http_build_query($filters)) ?>">Ekspor CSV</a><?php endif; ?>
+            <?php if ($data['store'] && $permissions['import_global_stock']): ?><button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockImportModal">Impor CSV</button><?php endif; ?>
             <a class="btn-secondary-custom" href="<?= $url() ?>"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</a>
         </div>
     </div>
@@ -127,6 +129,21 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
 </section>
 
 <?php if ($data['store']): ?>
+<?php if ($permissions['import_global_stock']): ?>
+<div class="modal fade" id="stockImportModal" tabindex="-1" aria-labelledby="stockImportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content modal-content-custom" method="post" enctype="multipart/form-data" action="<?= $escape($catalogAction . 'import_global_stock') ?>" id="stockImportForm">
+        <?php $catalogInputs(); ?>
+        <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockImportTitle">Impor CSV Barang</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+        <div class="modal-body modal-body-custom">
+            <p>Toko: <strong><?= $escape($data['storeName']) ?></strong></p>
+            <p>Gunakan format Ekspor CSV: Nama Kategori, Nama Barang, Ukuran, Harga Dasar.</p>
+            <p>Barang baru ditambahkan. Harga barang yang sama diperbarui jika harga CSV lebih dari 0. Jumlah stok dan riwayat tetap.</p>
+            <label for="stockCsvFile" class="form-label-custom">File CSV (UTF-8)</label><input type="file" name="csv_file" id="stockCsvFile" accept=".csv,text/csv" class="form-control-custom" required>
+        </div>
+        <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Impor</button></div>
+    </form></div>
+</div>
+<?php endif; ?>
 <div class="modal fade" id="stockItemModal" tabindex="-1" aria-labelledby="stockItemTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form class="modal-content modal-content-custom" method="post" action="<?= $escape($catalogAction . 'add_global_stock') ?>" id="stockItemForm">
@@ -193,7 +210,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         document.getElementById('stockDeleteTitle').textContent = category ? 'Hapus Kategori' : 'Hapus Barang';
         document.getElementById('stockDeleteMessage').textContent = category ? 'Hapus kategori "' + button.dataset.label + '" beserta seluruh barang di dalamnya?' : 'Hapus barang "' + button.dataset.label + '"?';
     });
-    for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, .stock-category-form')) {
+    for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, #stockImportForm, .stock-category-form')) {
         form.addEventListener('submit', () => { for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = true; });
     }
 })();
