@@ -5,8 +5,10 @@ require_once __DIR__ . '/../functions/cacheHelpers.php';
 
 class GlobalStockController {
     private $globalStockModel;
+    private $koneksi;
 
     public function __construct($koneksi) {
+        $this->koneksi = $koneksi;
         $this->globalStockModel = new GlobalStock($koneksi);
     }
 
@@ -283,36 +285,65 @@ class GlobalStockController {
         // Tujuan boleh cabang lain, tetapi barang penerimanya wajib milik cabang tersebut.
         if ($to_global_stock_id_input !== 'NEW') $this->requireStock($to_global_stock_id_input, $to_store_id);
 
-        if ($to_global_stock_id_input === 'NEW') {
-            $category = $this->globalStockModel->findDestinationCategory($to_store_id, $item['cat_name']);
-            $to_cat_id = $category ? $category['id']
-                : $this->globalStockModel->createDestinationCategory($to_store_id, $item['cat_name']);
-            $to_global_stock_id = $this->globalStockModel->createDestinationStock($to_store_id, $to_cat_id, $item);
-        } else {
-            $to_global_stock_id = (int)$to_global_stock_id_input;
+        $transaction = false;
+        try {
+            if (!$this->koneksi->begin_transaction()) throw new RuntimeException('Transaksi pengiriman gagal dimulai.');
+            $transaction = true;
+            // Urutan kunci cabang selalu sama, termasuk pengiriman berlawanan arah.
+            $stores = $this->globalStockModel->lockTransferStores($store_id, $to_store_id);
+            if (count($stores) !== count(array_unique([(int)$store_id, $to_store_id]))) throw new RuntimeException('Cabang pengiriman berubah. Muat ulang data.');
+            $item = $this->globalStockModel->getGlobalStocksByStoreId($global_stock_id, $store_id, true);
+            if (!$item) throw new RuntimeException('Barang pengirim sudah tidak tersedia.');
+
+            if ($to_global_stock_id_input === 'NEW') {
+                $category = $this->globalStockModel->findDestinationCategory($to_store_id, $item['cat_name']);
+                $to_cat_id = $category ? (int)$category['id']
+                    : $this->globalStockModel->createDestinationCategory($to_store_id, $item['cat_name']);
+                if (!$to_cat_id) throw new RuntimeException('Kategori tujuan gagal dibuat.');
+                $to_global_stock_id = $this->globalStockModel->createDestinationStock($to_store_id, $to_cat_id, $item);
+                if (!$to_global_stock_id) throw new RuntimeException('Barang tujuan gagal dibuat.');
+            } else {
+                $to_global_stock_id = (int)$to_global_stock_id_input;
+                if (!$this->globalStockModel->getGlobalStocksByStoreId($to_global_stock_id, $to_store_id, true)) {
+                    throw new RuntimeException('Barang tujuan sudah tidak tersedia.');
+                }
+            }
+
+            if (!$this->globalStockModel->createDelivery($store_id, $to_store_id, $global_stock_id, $to_global_stock_id, $qty, $date)) {
+                throw new RuntimeException('Riwayat pengiriman gagal disimpan.');
+            }
+
+            $sender = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date, 'out');
+            $saved = $sender
+                ? $this->globalStockModel->updateDailyStockOut($sender['id'], $sender['stock_out'] + $qty)
+                : $this->globalStockModel->createDailyStockOut($global_stock_id, $store_id, $qty, $date);
+            if (!$saved) throw new RuntimeException('Stok keluar gagal disimpan.');
+
+            $receiver = $this->globalStockModel->getDailyStock($to_global_stock_id, $to_store_id, $date, 'in');
+            $saved = $receiver
+                ? $this->globalStockModel->updateDailyStockIn($receiver['id'], $receiver['stock_in'] + $qty)
+                : $this->globalStockModel->createDailyStockIn($to_global_stock_id, $to_store_id, $qty, $date);
+            if (!$saved) throw new RuntimeException('Stok masuk gagal disimpan.');
+
+            if (!$this->recalculateStock($global_stock_id, $store_id, $month_year)
+                || !$this->recalculateStock($to_global_stock_id, $to_store_id, $month_year)) {
+                throw new RuntimeException('Saldo stok gagal diperbarui.');
+            }
+            if (!$this->koneksi->commit()) throw new RuntimeException('Pengiriman gagal disimpan.');
+            $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            error_log('Send global stock: ' . $e->getMessage());
+            http_response_code(500);
+            send_json_response(false, 'Pengiriman gagal. Seluruh perubahan dibatalkan. Silakan coba lagi.');
         }
 
-        $this->globalStockModel->createDelivery($store_id, $to_store_id, $global_stock_id, $to_global_stock_id, $qty, $date);
-
-        $sender = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date, 'out');
-        if ($sender) {
-            $this->globalStockModel->updateDailyStockOut($sender['id'], $sender['stock_out'] + $qty);
-        } else {
-            $this->globalStockModel->createDailyStockOut($global_stock_id, $store_id, $qty, $date);
+        try { updateStoreCache($store_id, 'global_stocks'); }
+        catch (Throwable $e) {
+            error_log('Send global stock cache: ' . $e->getMessage());
+            send_json_response(true, 'Barang sudah dikirim, tetapi cache belum diperbarui. Gunakan Update Cache.');
         }
-
-        $receiver = $this->globalStockModel->getDailyStock($to_global_stock_id, $to_store_id, $date, 'in');
-        if ($receiver) {
-            $this->globalStockModel->updateDailyStockIn($receiver['id'], $receiver['stock_in'] + $qty);
-        } else {
-            $this->globalStockModel->createDailyStockIn($to_global_stock_id, $to_store_id, $qty, $date);
-        }
-
-        $this->recalculateStock($global_stock_id, $store_id, $month_year);
-        $this->recalculateStock($to_global_stock_id, $to_store_id, $month_year);
-        updateStoreCache($store_id, 'global_stocks');
         send_json_response(true, 'Barang berhasil dikirim dan terhubung dengan stok toko tujuan.');
-        exit;
     }
 
     public function updateDailyStock() {
@@ -341,7 +372,7 @@ class GlobalStockController {
         $previous = $this->globalStockModel->getPreviousMonthlyValue($stock_id, $store_id, $month_year);
         $prev_final = $previous ? $previous['final_stock'] : 0;
         if (!$this->globalStockModel->getMonthlyValue($stock_id, $store_id, $month_year)) {
-            $this->globalStockModel->createMonthlyValue($stock_id, $store_id, $month_year, $prev_final);
+            if (!$this->globalStockModel->createMonthlyValue($stock_id, $store_id, $month_year, $prev_final)) return false;
         }
 
         $months = $this->globalStockModel->getMonthlyValuesFrom($stock_id, $store_id, $month_year);
@@ -349,17 +380,17 @@ class GlobalStockController {
         foreach ($months as $month) {
             if ($running_initial !== null) {
                 $m_initial = $running_initial;
-                $this->globalStockModel->updateMonthlyInitial($month['id'], $m_initial);
+                if (!$this->globalStockModel->updateMonthlyInitial($month['id'], $m_initial)) return false;
             } else {
                 $m_initial = $month['initial_stock'];
             }
 
             $sums = $this->globalStockModel->getMonthlyMovementTotals($stock_id, $store_id, $month['month_year'] . '%');
             $m_final = $m_initial + ($sums['sm'] ?? 0) - ($sums['sk'] ?? 0);
-            $this->globalStockModel->updateMonthlyFinal($month['id'], $m_final);
+            if (!$this->globalStockModel->updateMonthlyFinal($month['id'], $m_final)) return false;
             $running_initial = $m_final;
         }
-        $this->globalStockModel->updateCurrentStock($stock_id, $store_id);
+        return $this->globalStockModel->updateCurrentStock($stock_id, $store_id);
     }
 
     public function exportCsv() {

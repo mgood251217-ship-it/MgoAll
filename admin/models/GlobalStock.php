@@ -63,11 +63,12 @@ class GlobalStock {
         return $success;
     }
 
-    public function getGlobalStocksByStoreId($id, $store_id) {
+    public function getGlobalStocksByStoreId($id, $store_id, $lock = false) {
+        $locking = $lock ? ' FOR UPDATE' : '';
         $stmt = $this->koneksi->prepare("SELECT gs.id, gs.name, gs.size, gs.price, gsc.name as cat_name
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
-            WHERE gs.id = ? AND gs.store_id = ?");
+            WHERE gs.id = ? AND gs.store_id = ?$locking");
         $stmt->bind_param("is", $id, $store_id);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_assoc();
@@ -255,6 +256,13 @@ class GlobalStock {
         return $result;
     }
 
+    public function lockTransferStores($source, $destination) {
+        $stmt = $this->koneksi->prepare('SELECT store_id FROM stores WHERE store_id IN (?, ?) ORDER BY store_id FOR UPDATE');
+        $stmt->bind_param('ii', $source, $destination);
+        $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
+    }
+
     public function findDestinationCategory($store_id, $name) {
         $stmt = $this->koneksi->prepare("SELECT id FROM global_stock_categories WHERE store_id = ? AND name = ?");
         $stmt->bind_param("ss", $store_id, $name);
@@ -267,8 +275,7 @@ class GlobalStock {
     public function createDestinationCategory($store_id, $name) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_categories (store_id, name) VALUES (?, ?)");
         $stmt->bind_param("ss", $store_id, $name);
-        $stmt->execute();
-        $result = $stmt->insert_id;
+        $result = $stmt->execute() ? (int)$stmt->insert_id : 0;
         $stmt->close();
         return $result;
     }
@@ -276,8 +283,7 @@ class GlobalStock {
     public function createDestinationStock($store_id, $category_id, $item) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES (?, ?, ?, ?, ?)");
         $stmt->bind_param("sissd", $store_id, $category_id, $item['name'], $item['size'], $item['price']);
-        $stmt->execute();
-        $result = $stmt->insert_id;
+        $result = $stmt->execute() ? (int)$stmt->insert_id : 0;
         $stmt->close();
         return $result;
     }
