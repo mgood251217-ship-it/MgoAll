@@ -23,32 +23,48 @@ class GlobalStock {
         return $result;
     }
 
+    public function getCategory($id, $store_id) {
+        $stmt = $this->koneksi->prepare('SELECT id FROM global_stock_categories WHERE id = ? AND store_id = ?');
+        $stmt->bind_param('ii', $id, $store_id);
+        $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        return $row;
+    }
+
+    public function getStore($id) {
+        $stmt = $this->koneksi->prepare('SELECT store_id FROM stores WHERE store_id = ?');
+        $stmt->bind_param('i', $id);
+        $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        return $row;
+    }
+
     public function updateGlobalStockCategory($data) {
-        $stmt = $this->koneksi->prepare("UPDATE global_stock_categories SET name = ? WHERE id = ?");
-        $stmt->bind_param("si", $data->name, $data->id);
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_categories SET name = ? WHERE id = ? AND store_id = ?");
+        $stmt->bind_param("sii", $data->name, $data->id, $data->store_id);
         $success = $stmt->execute();
         $stmt->close();
         return $success;
     }
 
     public function createGlobalStock($data) {
-        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (name, size, price, global_stock_category_id, store_id) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssss", $data->name, $data->size, $data->price, $data->global_stock_category_id, $data->store_id);
-        $success = $stmt->execute();
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (name, size, price, global_stock_category_id, store_id)
+            SELECT ?, ?, ?, id, ? FROM global_stock_categories WHERE id = ? AND store_id = ?");
+        $stmt->bind_param("sssiii", $data->name, $data->size, $data->price, $data->store_id, $data->global_stock_category_id, $data->store_id);
+        $success = $stmt->execute() && $stmt->affected_rows === 1;
         $stmt->close();
         return $success;
     }
 
     public function updateGlobalStock($data) {
-        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET name = ?, size = ?, price = ?, global_stock_category_id = ? WHERE id = ?");
-        $stmt->bind_param("ssdii", $data->name, $data->size, $data->price, $data->category_id, $data->id);
+        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET name = ?, size = ?, price = ?, global_stock_category_id = ?
+            WHERE id = ? AND store_id = ? AND EXISTS (SELECT 1 FROM global_stock_categories WHERE id = ? AND store_id = ?)");
+        $stmt->bind_param("ssdiiiii", $data->name, $data->size, $data->price, $data->category_id, $data->id, $data->store_id, $data->category_id, $data->store_id);
         $success = $stmt->execute();
         $stmt->close();
         return $success;
     }
 
     public function getGlobalStocksByStoreId($id, $store_id) {
-        $stmt = $this->koneksi->prepare("SELECT gs.name, gs.size, gs.price, gsc.name as cat_name
+        $stmt = $this->koneksi->prepare("SELECT gs.id, gs.name, gs.size, gs.price, gsc.name as cat_name
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.id = ? AND gs.store_id = ?");
@@ -183,25 +199,44 @@ class GlobalStock {
     }
 
     public function getCategoryStockIds($id, $store_id) {
-        return $this->koneksi->query("SELECT id FROM global_stocks WHERE global_stock_category_id = $id AND store_id = '$store_id'")->fetch_all(MYSQLI_ASSOC);
+        $stmt = $this->koneksi->prepare('SELECT id FROM global_stocks WHERE global_stock_category_id = ? AND store_id = ?');
+        $stmt->bind_param('ii', $id, $store_id);
+        $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
     }
 
-    public function deleteCategoryStockHistory($stock_ids) {
-        if (!$stock_ids) return;
-        $ids_str = implode(',', $stock_ids);
-        $this->koneksi->query("DELETE FROM global_stock_daily_values WHERE global_stock_id IN ($ids_str)");
-        $this->koneksi->query("DELETE FROM global_stock_monthly_values WHERE global_stock_id IN ($ids_str)");
-        $this->koneksi->query("DELETE FROM global_stock_deliveries WHERE global_stock_id IN ($ids_str) OR to_global_stock_id IN ($ids_str)");
+    public function deleteCategoryStockHistory($stock_ids, $store_id) {
+        $this->deleteHistory($stock_ids, $store_id);
     }
 
     public function deleteCategoryStocks($id, $store_id) {
-        return $this->koneksi->query("DELETE FROM global_stocks WHERE global_stock_category_id = $id AND store_id = '$store_id'");
+        $stmt = $this->koneksi->prepare('DELETE FROM global_stocks WHERE global_stock_category_id = ? AND store_id = ?');
+        $stmt->bind_param('ii', $id, $store_id);
+        $success = $stmt->execute(); $stmt->close();
+        return $success;
     }
 
-    public function deleteStockHistory($id) {
-        $this->koneksi->query("DELETE FROM global_stock_daily_values WHERE global_stock_id = $id");
-        $this->koneksi->query("DELETE FROM global_stock_monthly_values WHERE global_stock_id = $id");
-        $this->koneksi->query("DELETE FROM global_stock_deliveries WHERE global_stock_id = $id OR to_global_stock_id = $id");
+    public function deleteStockHistory($id, $store_id) {
+        $this->deleteHistory([$id], $store_id);
+    }
+
+    private function deleteHistory($stock_ids, $store_id) {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $stock_ids), function ($id) { return $id > 0; })));
+        if (!$ids) return;
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        // Batasi ID barang dan pemiliknya sebelum menghapus riwayat apa pun.
+        $owned = "SELECT id FROM global_stocks WHERE store_id = ? AND id IN ($placeholders)";
+        $params = array_merge([$store_id, $store_id], $ids);
+        foreach (['global_stock_daily_values', 'global_stock_monthly_values'] as $table) {
+            $stmt = $this->koneksi->prepare("DELETE FROM $table WHERE store_id = ? AND global_stock_id IN ($owned)");
+            $stmt->bind_param(str_repeat('i', count($params)), ...$params);
+            $stmt->execute(); $stmt->close();
+        }
+        $params = array_merge($params, $params);
+        $stmt = $this->koneksi->prepare("DELETE FROM global_stock_deliveries
+            WHERE (store_id = ? AND global_stock_id IN ($owned)) OR (to_store_id = ? AND to_global_stock_id IN ($owned))");
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params);
+        $stmt->execute(); $stmt->close();
     }
 
     public function deleteCategory($id, $store_id) {
@@ -377,9 +412,10 @@ class GlobalStock {
         return $result;
     }
 
-    public function updateCurrentStock($id) {
-        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET current_stock = (SELECT final_stock FROM global_stock_monthly_values WHERE global_stock_id = ? ORDER BY month_year DESC LIMIT 1) WHERE id = ?");
-        $stmt->bind_param("ii", $id, $id);
+    public function updateCurrentStock($id, $store_id) {
+        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET current_stock = (SELECT final_stock FROM global_stock_monthly_values
+            WHERE global_stock_id = ? AND store_id = ? ORDER BY month_year DESC LIMIT 1) WHERE id = ? AND store_id = ?");
+        $stmt->bind_param("iiii", $id, $store_id, $id, $store_id);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
