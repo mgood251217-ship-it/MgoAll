@@ -39,7 +39,7 @@ class GlobalStockController {
         $deliveries = $this->getDeliveries();
         $categories = $this->getCategories();
 
-        $stock_data = $this->getGroupedStocks();
+        $stock_data = $this->getGroupedStocks($categories);
 
         return [
             'days_in_month' => $days_in_month,
@@ -80,11 +80,12 @@ class GlobalStockController {
         return $this->globalStockModel->getCategories($store_id);
     }
 
-    public function getGroupedStocks() {
+    public function getGroupedStocks($categories = null) {
         global $store_id;
         $selected_month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
         $selected_month_param = $selected_month . '%';
 
+        $categories = $categories ?? $this->globalStockModel->getCategories($store_id);
         $stocks_list = $this->globalStockModel->getStocks($store_id);
 
         $stocks = [];
@@ -147,6 +148,7 @@ class GlobalStockController {
         }
 
         return [
+            'categories' => $categories,
             'stocks_list' => $stocks_list,
             'awal_list' => $awal_list,
             'daily_list' => $daily_list,
