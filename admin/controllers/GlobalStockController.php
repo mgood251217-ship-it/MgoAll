@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../models/GlobalStock.php';
 require_once __DIR__ . '/../functions/helpers.php';
+require_once __DIR__ . '/../functions/globalStockNumbers.php';
 require_once __DIR__ . '/../functions/cacheHelpers.php';
 require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 
@@ -72,8 +73,8 @@ class GlobalStockController {
         } catch (Throwable $e) {
             if ($transaction) $this->koneksi->rollback();
             error_log('Global stock catalog: ' . $e->getMessage());
-            http_response_code($e instanceof OutOfBoundsException ? 404 : 500);
-            send_json_response(false, $e instanceof OutOfBoundsException ? $e->getMessage() : 'Perubahan gagal disimpan. Seluruh perubahan dibatalkan.');
+            http_response_code($e instanceof OutOfBoundsException ? 404 : ($e instanceof DomainException ? 409 : 500));
+            send_json_response(false, $e instanceof OutOfBoundsException || $e instanceof DomainException ? $e->getMessage() : 'Perubahan gagal disimpan. Seluruh perubahan dibatalkan.');
         }
         try { updateStoreCache($store_id, 'global_stocks'); }
         catch (Throwable $e) {
@@ -90,6 +91,12 @@ class GlobalStockController {
             http_response_code(500);
             send_json_response(false, 'Data stok belum dapat dimuat. Silakan coba lagi.');
         }
+    }
+
+    private function numericStockRows($rows, $columns) {
+        foreach ($rows as &$row) foreach ($columns as $column) $row[$column] = globalStockNumber(globalStockReadUnits($row[$column]));
+        unset($row);
+        return $rows;
     }
 
     private function selectedMonth() {
@@ -164,7 +171,9 @@ class GlobalStockController {
         $selected_month = $this->selectedMonth();
         $selected_month_param = $selected_month . '%';
 
-        return $this->readStock(function () use ($store_id, $selected_month_param) { return $this->globalStockModel->getDeliveries($store_id, $selected_month_param); });
+        return $this->readStock(function () use ($store_id, $selected_month_param) {
+            return $this->numericStockRows($this->globalStockModel->getDeliveries($store_id, $selected_month_param), ['qty']);
+        });
     }
 
     public function getCategories() {
@@ -176,7 +185,17 @@ class GlobalStockController {
 
     public function getGroupedStocks($categories = null) {
         $this->requireStore();
-        return $this->readStock(function () use ($categories) { return $this->groupedStocks($categories); });
+        return $this->readStock(function () use ($categories) {
+            if (!$this->koneksi->begin_transaction()) throw new RuntimeException('Pembacaan stok gagal dimulai.');
+            try {
+                $data = $this->groupedStocks($categories);
+                if (!$this->koneksi->commit()) throw new RuntimeException('Pembacaan stok gagal diselesaikan.');
+                return $data;
+            } catch (Throwable $e) {
+                $this->koneksi->rollback();
+                throw $e;
+            }
+        });
     }
 
     private function groupedStocks($categories = null) {
@@ -206,8 +225,8 @@ class GlobalStockController {
         $monthly_snapshots = [];
         foreach ($awal_list as $row) {
             if (isset($stocks[$row['global_stock_id']])) {
-                $stocks[$row['global_stock_id']]['sa_awal'] = $row['initial_stock'];
-                $stocks[$row['global_stock_id']]['sa_akhir'] = $row['final_stock'];
+                $stocks[$row['global_stock_id']]['sa_awal'] = globalStockReadUnits($row['initial_stock']);
+                $stocks[$row['global_stock_id']]['sa_akhir'] = globalStockReadUnits($row['final_stock']);
                 if ($row['month_year'] === $selected_month) $monthly_snapshots[$row['global_stock_id']] = true;
             }
         }
@@ -217,24 +236,28 @@ class GlobalStockController {
         foreach ($daily_list as $row) {
             $day = (int)$row['day_date'];
             if (isset($stocks[$row['global_stock_id']]['daily'][$day])) {
-                $stocks[$row['global_stock_id']]['daily'][$day]['sm'] += $row['stock_in'];
-                $stocks[$row['global_stock_id']]['daily'][$day]['sk'] += $row['stock_out'];
-                if (!isset($monthly_snapshots[$row['global_stock_id']])) {
-                    $stocks[$row['global_stock_id']]['sa_akhir'] += $row['stock_in'] - $row['stock_out'];
-                }
+                $id = $row['global_stock_id'];
+                $in = globalStockReadUnits($row['stock_in']); $out = globalStockReadUnits($row['stock_out']);
+                $stocks[$id]['daily'][$day]['sm'] = globalStockSum($stocks[$id]['daily'][$day]['sm'], $in);
+                $stocks[$id]['daily'][$day]['sk'] = globalStockSum($stocks[$id]['daily'][$day]['sk'], $out);
+                if (!isset($monthly_snapshots[$id])) $stocks[$id]['sa_akhir'] = globalStockSum($stocks[$id]['sa_akhir'], $in - $out);
             }
         }
 
         foreach ($this->globalStockModel->getTransferDailyTotals($store_id, $selected_month_param) as $row) {
             $id = $row['global_stock_id']; $day = (int)$row['day_date'];
             if (isset($stocks[$id]['daily'][$day])) {
-                $stocks[$id]['daily'][$day]['transfer_in'] += $row['stock_in'];
-                $stocks[$id]['daily'][$day]['transfer_out'] += $row['stock_out'];
+                $stocks[$id]['daily'][$day]['transfer_in'] = globalStockSum($stocks[$id]['daily'][$day]['transfer_in'], globalStockReadUnits($row['stock_in']));
+                $stocks[$id]['daily'][$day]['transfer_out'] = globalStockSum($stocks[$id]['daily'][$day]['transfer_out'], globalStockReadUnits($row['stock_out']));
             }
         }
 
         $grouped_stocks = [];
         foreach ($stocks as $id => $s) {
+            $s['sa_awal'] = globalStockNumber($s['sa_awal']);
+            $s['sa_akhir'] = globalStockNumber($s['sa_akhir']);
+            foreach ($s['daily'] as &$day) foreach ($day as &$value) $value = globalStockNumber($value);
+            unset($day, $value);
             $cat_name = $s['category_name'];
             $item_name = $s['name'];
 
@@ -249,9 +272,9 @@ class GlobalStockController {
 
         return [
             'categories' => $categories,
-            'stocks_list' => $stocks_list,
-            'awal_list' => $awal_list,
-            'daily_list' => $daily_list,
+            'stocks_list' => $this->numericStockRows($stocks_list, ['current_stock']),
+            'awal_list' => $this->numericStockRows($awal_list, ['initial_stock', 'final_stock']),
+            'daily_list' => $this->numericStockRows($daily_list, ['stock_in', 'stock_out']),
             'grouped_stocks' => $grouped_stocks
         ];
     }
@@ -311,11 +334,12 @@ class GlobalStockController {
         $qty = $_POST['qty'] ?? null;
         $date = $_POST['date'] ?? '';
 
-        if (!is_scalar($qty) || is_bool($qty) || !is_numeric($qty) || !is_finite((float)$qty) || (float)$qty <= 0) {
+        $qty_units = globalStockUnits($qty, true);
+        if ($qty_units === null || $qty_units <= 0) {
             http_response_code(400);
-            send_json_response(false, 'Jumlah pengiriman harus berupa angka lebih dari 0.');
+            send_json_response(false, 'Jumlah pengiriman harus berupa angka lebih dari 0, maksimal 4 angka desimal.');
         }
-        $qty = (float)$qty;
+        $qty = globalStockDecimal($qty_units);
         if (!is_string($date) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts)
             || (int)$parts[1] < 1000 || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1])) {
             http_response_code(400);
@@ -369,13 +393,13 @@ class GlobalStockController {
 
             $sender = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date, 'out');
             $saved = $sender
-                ? $this->globalStockModel->updateDailyStockOut($sender['id'], $sender['stock_out'] + $qty)
+                ? $this->globalStockModel->updateDailyStockOut($sender['id'], globalStockDecimal(globalStockSum(globalStockReadUnits($sender['stock_out']), $qty_units)))
                 : $this->globalStockModel->createDailyStockOut($global_stock_id, $store_id, $qty, $date);
             if (!$saved) throw new RuntimeException('Stok keluar gagal disimpan.');
 
             $receiver = $this->globalStockModel->getDailyStock($to_global_stock_id, $to_store_id, $date, 'in');
             $saved = $receiver
-                ? $this->globalStockModel->updateDailyStockIn($receiver['id'], $receiver['stock_in'] + $qty)
+                ? $this->globalStockModel->updateDailyStockIn($receiver['id'], globalStockDecimal(globalStockSum(globalStockReadUnits($receiver['stock_in']), $qty_units)))
                 : $this->globalStockModel->createDailyStockIn($to_global_stock_id, $to_store_id, $qty, $date);
             if (!$saved) throw new RuntimeException('Stok masuk gagal disimpan.');
 
@@ -388,8 +412,8 @@ class GlobalStockController {
         } catch (Throwable $e) {
             if ($transaction) $this->koneksi->rollback();
             error_log('Send global stock: ' . $e->getMessage());
-            http_response_code(500);
-            send_json_response(false, 'Pengiriman gagal. Seluruh perubahan dibatalkan. Silakan coba lagi.');
+            http_response_code($e instanceof DomainException ? 409 : 500);
+            send_json_response(false, $e instanceof DomainException ? $e->getMessage() : 'Pengiriman gagal. Seluruh perubahan dibatalkan. Silakan coba lagi.');
         }
 
         $cache_updated = true;
@@ -415,9 +439,10 @@ class GlobalStockController {
         $date = $_POST['date'] ?? '';
         $mode = $_POST['stock_mode'] ?? 'total';
         foreach ([$stock_in, $stock_out] as $value) {
-            if (!is_scalar($value) || is_bool($value) || !is_numeric($value) || !is_finite((float)$value) || (float)$value < 0) {
+            $units = globalStockUnits($value, true);
+            if ($units === null || $units < 0) {
                 http_response_code(400);
-                send_json_response(false, 'Stok masuk dan keluar harus berupa angka 0 atau lebih.');
+                send_json_response(false, 'Stok masuk dan keluar harus berupa angka 0 atau lebih, maksimal 4 angka desimal.');
             }
         }
         if (!is_string($date) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts)
@@ -427,7 +452,7 @@ class GlobalStockController {
         }
         $this->requireStock($global_stock_id, $store_id);
         $global_stock_id = (int)$global_stock_id;
-        $stock_in = (float)$stock_in; $stock_out = (float)$stock_out;
+        $stock_in = globalStockUnits($stock_in, true); $stock_out = globalStockUnits($stock_out, true);
         $transaction = false;
         try {
             if (!$this->koneksi->begin_transaction()) throw new RuntimeException('Transaksi stok gagal dimulai.');
@@ -438,18 +463,16 @@ class GlobalStockController {
                 throw new RuntimeException('Barang sudah tidak tersedia.');
             }
             $transfers = $this->globalStockModel->getTransferTotals($global_stock_id, $store_id, $date);
-            $transfer_in = (float)$transfers['stock_in']; $transfer_out = (float)$transfers['stock_out'];
+            $transfer_in = globalStockReadUnits($transfers['stock_in']); $transfer_out = globalStockReadUnits($transfers['stock_out']);
             if ($mode === 'manual') {
-                $stock_in += $transfer_in; $stock_out += $transfer_out;
+                $stock_in = globalStockSum($stock_in, $transfer_in); $stock_out = globalStockSum($stock_out, $transfer_out);
             } else {
-                // Aplikasi lama mengirim total. Lindungi pengiriman, termasuk selisih kecil akibat float.
-                $tolerance = PHP_FLOAT_EPSILON * max(1, abs($stock_in), abs($stock_out), abs($transfer_in), abs($transfer_out)) * 8;
-                if ($stock_in + $tolerance < $transfer_in || $stock_out + $tolerance < $transfer_out) {
-                    throw new InvalidArgumentException('Total stok tidak boleh lebih kecil dari jumlah pengiriman antar cabang. Muat ulang data dan ubah stok manual saja.');
+                // Aplikasi lama tetap mengirim total; jumlah pengiriman dilindungi.
+                if ($stock_in < $transfer_in || $stock_out < $transfer_out) {
+                    throw new DomainException('Total stok tidak boleh lebih kecil dari jumlah pengiriman antar cabang. Muat ulang data dan ubah stok manual saja.');
                 }
-                $stock_in = max($stock_in, $transfer_in); $stock_out = max($stock_out, $transfer_out);
             }
-            if (!is_finite($stock_in) || !is_finite($stock_out)) throw new InvalidArgumentException('Jumlah stok terlalu besar.');
+            $stock_in = globalStockDecimal($stock_in); $stock_out = globalStockDecimal($stock_out);
             $daily = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date);
             $saved = $daily
                 ? $this->globalStockModel->updateDailyStock($daily['id'], $stock_in, $stock_out)
@@ -462,8 +485,8 @@ class GlobalStockController {
         } catch (Throwable $e) {
             if ($transaction) $this->koneksi->rollback();
             error_log('Update daily global stock: ' . $e->getMessage());
-            http_response_code($e instanceof InvalidArgumentException ? 409 : 500);
-            send_json_response(false, $e instanceof InvalidArgumentException ? $e->getMessage() : 'Stok gagal diperbarui. Seluruh perubahan dibatalkan.');
+            http_response_code($e instanceof InvalidArgumentException || $e instanceof DomainException ? 409 : 500);
+            send_json_response(false, $e instanceof InvalidArgumentException || $e instanceof DomainException ? $e->getMessage() : 'Stok gagal diperbarui. Seluruh perubahan dibatalkan.');
         }
         try { updateStoreCache($store_id, 'global_stocks'); }
         catch (Throwable $e) {
@@ -475,24 +498,24 @@ class GlobalStockController {
 
     private function recalculateStock($stock_id, $store_id, $month_year) {
         $previous = $this->globalStockModel->getPreviousMonthlyValue($stock_id, $store_id, $month_year);
-        $prev_final = $previous ? $previous['final_stock'] : 0;
+        $prev_final = $previous ? globalStockDecimal(globalStockReadUnits($previous['final_stock'])) : '0.0000';
         if (!$this->globalStockModel->getMonthlyValue($stock_id, $store_id, $month_year)) {
             if (!$this->globalStockModel->createMonthlyValue($stock_id, $store_id, $month_year, $prev_final)) return false;
         }
 
         $months = $this->globalStockModel->getMonthlyValuesFrom($stock_id, $store_id, $month_year);
-        $running_initial = null;
+        $running_initial = $previous ? globalStockReadUnits($previous['final_stock']) : null;
         foreach ($months as $month) {
             if ($running_initial !== null) {
                 $m_initial = $running_initial;
-                if (!$this->globalStockModel->updateMonthlyInitial($month['id'], $m_initial)) return false;
+                if (!$this->globalStockModel->updateMonthlyInitial($month['id'], globalStockDecimal($m_initial))) return false;
             } else {
-                $m_initial = $month['initial_stock'];
+                $m_initial = globalStockReadUnits($month['initial_stock']);
             }
 
             $sums = $this->globalStockModel->getMonthlyMovementTotals($stock_id, $store_id, $month['month_year'] . '%');
-            $m_final = $m_initial + ($sums['sm'] ?? 0) - ($sums['sk'] ?? 0);
-            if (!$this->globalStockModel->updateMonthlyFinal($month['id'], $m_final)) return false;
+            $m_final = globalStockSum($m_initial, globalStockReadUnits($sums['sm']) - globalStockReadUnits($sums['sk']));
+            if (!$this->globalStockModel->updateMonthlyFinal($month['id'], globalStockDecimal($m_final))) return false;
             $running_initial = $m_final;
         }
         return $this->globalStockModel->updateCurrentStock($stock_id, $store_id);
