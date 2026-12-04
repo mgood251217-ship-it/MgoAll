@@ -369,12 +369,18 @@ class GlobalStockController {
             send_json_response(false, 'Pengiriman gagal. Seluruh perubahan dibatalkan. Silakan coba lagi.');
         }
 
-        try { updateStoreCache($store_id, 'global_stocks'); }
-        catch (Throwable $e) {
-            error_log('Send global stock cache: ' . $e->getMessage());
-            send_json_response(true, 'Barang sudah dikirim, tetapi cache belum diperbarui. Gunakan Update Cache.');
+        $cache_updated = true;
+        foreach (array_unique([(int)$store_id, $to_store_id]) as $cache_store_id) {
+            try { updateStoreCache($cache_store_id, 'global_stocks'); }
+            catch (Throwable $e) {
+                $cache_updated = false;
+                error_log('Send global stock cache, store ' . $cache_store_id . ': ' . $e->getMessage());
+            }
         }
-        send_json_response(true, 'Barang berhasil dikirim dan terhubung dengan stok toko tujuan.');
+        if (!$cache_updated) {
+            send_json_response(true, 'Barang sudah dikirim, tetapi cache sebagian cabang belum diperbarui. Gunakan Refresh atau Update Cache.', ['cache_updated' => false]);
+        }
+        send_json_response(true, 'Barang berhasil dikirim dan terhubung dengan stok toko tujuan.', ['cache_updated' => true]);
     }
 
     public function updateDailyStock() {
