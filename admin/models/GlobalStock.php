@@ -460,28 +460,39 @@ class GlobalStock {
         ");
     }
 
-    public function escapeCsvValue($value) {
-        return $this->koneksi->real_escape_string($value);
-    }
-
     public function findImportedCategory($store_id, $name) {
-        return $this->koneksi->query("SELECT id FROM global_stock_categories WHERE LOWER(name) = '$name' AND store_id = '$store_id'")->fetch_assoc();
+        $stmt = $this->koneksi->prepare('SELECT id FROM global_stock_categories WHERE store_id = ? AND LOWER(name) = LOWER(?) ORDER BY id LIMIT 1');
+        $stmt->bind_param('is', $store_id, $name);
+        $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        return $row;
     }
 
     public function createImportedCategory($store_id, $name) {
-        $this->koneksi->query("INSERT INTO global_stock_categories (store_id, name) VALUES ('$store_id', '$name')");
-        return $this->koneksi->insert_id;
+        $stmt = $this->koneksi->prepare('INSERT INTO global_stock_categories (store_id, name) VALUES (?, ?)');
+        $stmt->bind_param('is', $store_id, $name);
+        $id = $stmt->execute() ? (int)$stmt->insert_id : 0; $stmt->close();
+        return $id;
     }
 
     public function findImportedStock($store_id, $category_id, $name, $size) {
-        return $this->koneksi->query("SELECT id, price FROM global_stocks WHERE LOWER(name) = '$name' AND LOWER(size) = '$size' AND global_stock_category_id = '$category_id' AND store_id = '$store_id'")->fetch_assoc();
+        $stmt = $this->koneksi->prepare("SELECT id, price FROM global_stocks WHERE store_id = ? AND global_stock_category_id = ?
+            AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(size, '')) = LOWER(?) ORDER BY id LIMIT 1");
+        $stmt->bind_param('iiss', $store_id, $category_id, $name, $size);
+        $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        return $row;
     }
 
     public function createImportedStock($store_id, $category_id, $name, $size, $price) {
-        return $this->koneksi->query("INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES ('$store_id', '$category_id', '$name', '$size', '$price')");
+        $stmt = $this->koneksi->prepare('INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES (?, ?, ?, ?, ?)');
+        $stmt->bind_param('iisss', $store_id, $category_id, $name, $size, $price);
+        $success = $stmt->execute(); $stmt->close();
+        return $success;
     }
 
-    public function updateImportedPrice($id, $price) {
-        return $this->koneksi->query("UPDATE global_stocks SET price = '$price' WHERE id = '$id'");
+    public function updateImportedPrice($id, $price, $store_id) {
+        $stmt = $this->koneksi->prepare('UPDATE global_stocks SET price = ? WHERE id = ? AND store_id = ?');
+        $stmt->bind_param('sii', $price, $id, $store_id);
+        $success = $stmt->execute(); $stmt->close();
+        return $success;
     }
 }
