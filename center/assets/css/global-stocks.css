@@ -1,0 +1,61 @@
+.center-global-stocks { min-width: 0; }
+.center-global-stocks .stock-description { margin: 8px 0 0; color: var(--color-text-muted); font-size: .875rem; }
+.stock-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.stock-tabs { margin-bottom: 18px; }
+.stock-report-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.stock-report-heading span, .stock-legend { color: var(--color-text-muted); font-size: .8125rem; }
+.stock-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 10px; }
+.stock-empty { padding: 32px 20px; color: var(--color-text-muted); text-align: center; }
+.stock-category-report { margin-bottom: 16px; overflow: visible; }
+.stock-category-report h3 { margin: 0; padding: 8px 10px; background: var(--color-primary-soft); color: var(--color-primary-text); font-size: .8125rem; }
+.center-global-stock-table { width: 100%; min-width: 0; table-layout: fixed; }
+.center-global-stock-table th, .center-global-stock-table td { padding: 3px 1px; border-right: 1px solid var(--color-border); text-align: center; vertical-align: middle; font-size: clamp(8px, .7vw, 11px); line-height: 1.3; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
+.center-global-stock-table .stock-col-no { width: 3%; }
+.center-global-stock-table .stock-col-item { width: 12%; }
+.center-global-stock-table .stock-col-price { width: 9%; }
+.center-global-stock-table .stock-col-balance { width: 7%; }
+.center-global-stock-table .stock-col-kind { width: 3%; }
+.center-global-stock-table .stock-item { padding: 4px 6px; text-align: left; font-weight: 400; background: var(--color-surface); text-transform: none; }
+.center-global-stock-table .stock-item strong { font-size: 11px; }
+.center-global-stock-table .stock-item small { margin-top: 2px; font-size: 9px; }
+.center-global-stock-table .stock-kind { background: var(--color-surface); }
+.center-global-stock-table .stock-row-out td, .center-global-stock-table .stock-row-out th { border-bottom: 1px solid var(--color-border); }
+.center-global-stock-table .is-today { background: var(--color-primary-soft); color: var(--color-primary-text); }
+.stock-week-view { display: none; }
+.stock-week-heading { padding: 5px 8px; background: var(--color-surface-muted); color: var(--color-text-muted); font-size: 11px; }
+.center-global-stocks small { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: .75rem; }
+.center-global-stocks .stock-in { color: var(--color-success-text); }
+.center-global-stocks .stock-out { color: var(--color-danger-text); }
+.stock-price, .stock-date, .stock-balance { white-space: nowrap; }
+.stock-balance { font-weight: 600; }
+.center-global-stock-table .stock-closing { background: var(--color-surface-muted); }
+.stock-deliveries { min-width: 0; table-layout: fixed; }
+.stock-deliveries th, .stock-deliveries td { padding: 8px 6px; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; font-size: .75rem; }
+@media (max-width: 1000px) {
+    .stock-month-view { display: none; }
+    .stock-week-view { display: block; }
+    .stock-week-table .stock-col-no { width: 4%; }
+    .stock-week-table .stock-col-item { width: 18%; }
+    .stock-week-table .stock-col-price { width: 13%; }
+    .stock-week-table .stock-col-balance { width: 9%; }
+    .stock-week-table .stock-col-kind { width: 4%; }
+    .stock-week-table th, .stock-week-table td { font-size: 10px; }
+    .stock-deliveries th, .stock-deliveries td { padding: 6px 3px; font-size: 10px; letter-spacing: 0; }
+}
+@media (max-width: 600px) {
+    .center-global-stocks .page-header { align-items: flex-start; }
+    .center-global-stocks .filter-form .form-group { flex-basis: 100%; min-width: 0; }
+}
+
+.stock-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.stock-text-action { padding: 0; border: 0; background: transparent; color: var(--color-primary-text); font-size: 10px; line-height: 1.5; cursor: pointer; }
+.stock-text-action:hover { text-decoration: underline; }
+.stock-delete-action { color: var(--color-danger-text); }
+.stock-category-editor { max-height: 70vh; overflow-y: auto; }
+.stock-category-form { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.stock-category-form .form-control-custom, .stock-category-name { flex: 1; min-width: 0; }
+@media (max-width: 600px) {
+    .stock-category-form { flex-wrap: wrap; }
+    .stock-category-form .form-control-custom { flex-basis: 100%; }
+}
