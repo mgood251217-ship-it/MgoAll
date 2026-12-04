@@ -144,17 +144,6 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                 </div>
 
                 <div class="d-flex gap-2">
-                    <?php if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] == true): ?>
-                        <form class="d-inline m-0" method="POST" action="../routes/?action=export_csv_global_stock">
-                            <input type="hidden" name="action" value="export_csv_global_stock">
-                            <button type="submit" class="btn btn-dark btn-sm text-white fw-bold" title="Download Template Master Barang">
-                                ↓ Export CSV
-                            </button>
-                        </form>
-                        <button class="btn btn-outline-dark btn-sm fw-bold bg-white text-dark" data-bs-toggle="modal" data-bs-target="#importCsvModal" title="Upload Template Master Barang">
-                            ↑ Import CSV
-                        </button>
-                    <?php endif; ?>
                     <button class="btn btn-warning btn-sm text-dark fw-bold" id="btnExportExcel">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="vertical-align: sub;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM15 15H9v-2h6v2zm-2 4H9v-2h4v2z"/></svg> 
                         Export Excel
@@ -598,34 +587,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
     </div>
 </div>
 
-<?php if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] == true): ?>
-<div class="modal fade" id="importCsvModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content border-0">
-            <form enctype="multipart/form-data" class="async-form">
-                <input type="hidden" name="action" value="import_csv_global_stock">
-                <div class="modal-header bg-dark text-white">
-                    <h5 class="modal-title">Import Data Stok (CSV)</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-warning mb-3" style="font-size: 13px;">
-                        <strong>Penting:</strong> Import ini digunakan untuk memindahkan <em>Database Kategori & Barang</em> dari toko lain tanpa membawa ID Toko (cocok untuk cabang baru).
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Pilih File CSV</label>
-                        <input type="file" name="csv_file" class="form-control" accept=".csv" required>
-                    </div>
-                </div>
-                <div class="modal-footer bg-light">
-                    <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-dark px-4">Mulai Import</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
+
 
 <script src="<?= BASE_URL ?>/assets/js/exceljs.min.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/FileSaver.min.js"></script>

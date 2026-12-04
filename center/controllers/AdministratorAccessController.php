@@ -37,6 +37,7 @@ class AdministratorAccessController {
                 'copy_finishings' => 'Salin finishing ke cabang lain',
             ],
             'Stok Global' => [
+                'import_global_stock' => 'Impor CSV barang stok', 'export_global_stock' => 'Ekspor CSV barang stok',
                 'add_global_stock' => 'Tambah barang stok', 'edit_global_stock' => 'Ubah barang stok',
                 'delete_global_stock' => 'Hapus barang stok',
                 'add_global_stock_category' => 'Tambah kategori stok', 'edit_global_stock_category' => 'Ubah kategori stok',
@@ -92,6 +93,7 @@ class AdministratorAccessController {
     public function requiredFor($action, $input) {
         $permission = self::actionPermission($action);
         $required = $permission ? [$permission] : [];
+        if ($action === 'import_global_stock') $required = array_merge($required, ['add_global_stock', 'add_global_stock_category', 'edit_global_stock']);
         if ($action === 'delete_global_stock_category') $required[] = 'delete_global_stock';
         if ($action === 'migrate_product' && !empty($input['delete_source_products'])) $required[] = 'delete_product';
         if ($action === 'copy_products') $required = array_merge($required, ['add_product', 'add_category']);

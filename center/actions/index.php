@@ -14,6 +14,8 @@ $administratorAccess = new AdministratorAccessController($koneksi);
 $administratorAccess->enforce($action, $_POST);
 
 switch ($action) {
+    case 'import_global_stock':
+    case 'export_global_stock':
     case 'add_global_stock':
     case 'edit_global_stock':
     case 'delete_global_stock':

@@ -143,8 +143,6 @@ $router->add('update_global_stock', GlobalStockController::class, 'updateStock',
 $router->add('delete_global_stock', GlobalStockController::class, 'deleteStock', ['auth']);
 $router->add('send_global_stock', GlobalStockController::class, 'sendStock', ['auth']);
 $router->add('update_daily_global_stock', GlobalStockController::class, 'updateDailyStock', ['auth']);
-$router->add('export_csv_global_stock', GlobalStockController::class, 'exportCsv', ['auth']);
-$router->add('import_csv_global_stock', GlobalStockController::class, 'importCsv', ['auth']);
 
 // Meter Controller
 $router->add('meter_outdoor', MeterController::class, 'getOutdoor', ['auth']);

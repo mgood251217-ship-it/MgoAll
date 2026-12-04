@@ -80,18 +80,16 @@ class CenterGlobalStockController {
         foreach ($stores as $item) if ((int)$item['store_id'] === $store) $storeName = $item['name'];
         $access = new AdministratorAccessController($this->db);
         $permissions = [];
-        foreach (['add_global_stock', 'edit_global_stock', 'delete_global_stock', 'add_global_stock_category', 'edit_global_stock_category', 'delete_global_stock_category'] as $action) {
+        foreach (['add_global_stock', 'edit_global_stock', 'delete_global_stock', 'add_global_stock_category', 'edit_global_stock_category', 'delete_global_stock_category', 'import_global_stock', 'export_global_stock'] as $action) {
             $permissions[$action] = true;
             foreach ($access->requiredFor($action, []) as $permission) if (!$access->can($permission)) $permissions[$action] = false;
         }
         return compact('permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
     }
 
-    public function saveCatalog($action, $input) {
-        $actions = ['add_global_stock', 'edit_global_stock', 'delete_global_stock', 'add_global_stock_category', 'edit_global_stock_category', 'delete_global_stock_category'];
-        if (!in_array($action, $actions, true)) throw new InvalidArgumentException('Tindakan tidak tersedia.');
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_string($input['csrf'] ?? null)
-            || empty($_SESSION['global_stock_csrf']) || !hash_equals($_SESSION['global_stock_csrf'], $input['csrf'])) {
+    private function catalogStore($action, $input, $write = true) {
+        if ($write && (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_string($input['csrf'] ?? null)
+            || empty($_SESSION['global_stock_csrf']) || !hash_equals($_SESSION['global_stock_csrf'], $input['csrf']))) {
             throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
         }
         $access = new AdministratorAccessController($this->db);
@@ -100,6 +98,13 @@ class CenterGlobalStockController {
         }
         $store = $this->selectedStore($this->stores(), $input['store_id'] ?? null);
         if (!$store) throw new DomainException('Pilih toko terlebih dahulu.');
+        return $store;
+    }
+
+    public function saveCatalog($action, $input) {
+        $actions = ['add_global_stock', 'edit_global_stock', 'delete_global_stock', 'add_global_stock_category', 'edit_global_stock_category', 'delete_global_stock_category'];
+        if (!in_array($action, $actions, true)) throw new InvalidArgumentException('Tindakan tidak tersedia.');
+        $store = $this->catalogStore($action, $input);
         $isCategory = str_ends_with($action, '_category');
         $adding = str_starts_with($action, 'add_');
         $deleting = str_starts_with($action, 'delete_');
@@ -154,19 +159,128 @@ class CenterGlobalStockController {
         return $message;
     }
 
+    public function exportCsv($input) {
+        $store = $this->catalogStore('export_global_stock', $input, false);
+        $result = (new GlobalStock($this->db))->getExportStocks($store);
+        if (!$result) throw new RuntimeException('Data ekspor tidak dapat dibaca.');
+        $output = fopen('php://temp', 'w+');
+        if (!$output) throw new RuntimeException('File ekspor tidak dapat dibuat.');
+        try {
+            if (fputcsv($output, ['Nama Kategori', 'Nama Barang', 'Ukuran', 'Harga Dasar'], ',', '"', '') === false) throw new RuntimeException('Header CSV gagal ditulis.');
+            while ($row = $result->fetch_assoc()) {
+                if (fputcsv($output, [$row['cat_name'], $row['item_name'], $row['size'], $row['price']], ',', '"', '') === false) throw new RuntimeException('Penulisan CSV gagal.');
+            }
+            if (!rewind($output)) throw new RuntimeException('CSV tidak dapat dibaca.');
+            $csv = stream_get_contents($output);
+            if ($csv === false) throw new RuntimeException('Pembacaan CSV gagal.');
+            return $csv;
+        } finally { fclose($output); }
+    }
+
+    public function importCsv($input, $upload) {
+        $store_id = $this->catalogStore('import_global_stock', $input);
+        $model = new GlobalStock($this->db);
+        if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new InvalidArgumentException('File CSV belum diterima atau gagal diunggah. Pilih file lalu coba lagi.');
+        }
+        $file = $upload['tmp_name'] ?? '';
+        $name = $upload['name'] ?? '';
+        if (!is_string($file) || !is_string($name) || strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'csv' || !is_uploaded_file($file)) {
+            throw new InvalidArgumentException('Pilih file CSV yang valid.');
+        }
+
+        $handle = null; $transaction = false; $failure = null;
+        $imported_count = $updated_count = $unchanged_count = 0;
+        try {
+            $handle = fopen($file, 'r');
+            if (!$handle) throw new RuntimeException('File CSV tidak dapat dibaca.');
+            $header = fgets($handle);
+            if ($header === false) throw new InvalidArgumentException('File CSV kosong.');
+            if (str_starts_with($header, "\xEF\xBB\xBF")) $header = substr($header, 3);
+            $delimiter = null;
+            foreach ([',', ';'] as $separator) {
+                $columns = array_map(function ($value) { return strtolower(trim((string)$value)); }, str_getcsv($header, $separator, '"', ''));
+                if ($columns === ['nama kategori', 'nama barang', 'ukuran', 'harga dasar']) { $delimiter = $separator; break; }
+            }
+            if ($delimiter === null) throw new InvalidArgumentException('Header CSV harus: Nama Kategori, Nama Barang, Ukuran, Harga Dasar. Gunakan format Export CSV dan encoding UTF-8.');
+            if (!$this->db->begin_transaction()) throw new RuntimeException('Transaksi impor gagal dimulai.');
+            $transaction = true;
+            if (count($model->lockTransferStores($store_id, $store_id)) !== 1) throw new RuntimeException('Cabang tidak tersedia.');
+            $categories = []; $row_number = 1;
+            while (($data = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
+                $row_number++;
+                $data = array_map(function ($value) { return trim((string)$value); }, $data);
+                if (!array_filter($data, function ($value) { return $value !== ''; })) continue;
+                if (count($data) !== 4 || $data[0] === '' || $data[1] === '') {
+                    throw new InvalidArgumentException('Baris ' . $row_number . ': wajib empat kolom serta nama kategori dan barang.');
+                }
+                $price = str_replace(',', '.', $data[3]);
+                $price = moneyInputDecimal($price === '' ? '0' : $price);
+                if ($price === null || moneyCents($price) < 0) throw new InvalidArgumentException('Baris ' . $row_number . ': harga tidak valid. Gunakan angka seperti 5000 atau 5000.50 tanpa pemisah ribuan.');
+                if (!isset($categories[$data[0]])) {
+                    $category = $model->findImportedCategory($store_id, $data[0]);
+                    $categories[$data[0]] = $category ? (int)$category['id'] : $model->createImportedCategory($store_id, $data[0]);
+                    if (!$categories[$data[0]]) throw new RuntimeException('Kategori gagal disimpan.');
+                }
+                $category_id = $categories[$data[0]];
+                $item = $model->findImportedStock($store_id, $category_id, $data[1], $data[2]);
+                if (!$item) {
+                    if (!$model->createImportedStock($store_id, $category_id, $data[1], $data[2], $price)) throw new RuntimeException('Barang gagal disimpan.');
+                    $imported_count++;
+                } elseif (moneyCents($price) > 0 && moneyCents($price) !== moneyCents($item['price'])) {
+                    if (!$model->updateImportedPrice($item['id'], $price, $store_id)) throw new RuntimeException('Harga gagal diperbarui.');
+                    $updated_count++;
+                } else {
+                    $unchanged_count++;
+                }
+            }
+            if (!feof($handle)) throw new RuntimeException('Pembacaan CSV terputus.');
+            if ($imported_count + $updated_count + $unchanged_count === 0) throw new InvalidArgumentException('CSV tidak berisi data barang.');
+            if (!$this->db->commit()) throw new RuntimeException('Impor gagal disimpan.');
+            $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->db->rollback();
+            if (!($e instanceof InvalidArgumentException)) error_log('Import global stock CSV: ' . $e->getMessage());
+            $failure = $e;
+        } finally {
+            if (is_resource($handle)) fclose($handle);
+        }
+        if ($failure) {
+            if ($failure instanceof InvalidArgumentException) throw new InvalidArgumentException($failure->getMessage() . ' Tidak ada perubahan yang disimpan.');
+            throw new RuntimeException('Impor gagal. Seluruh perubahan dibatalkan.', 0, $failure);
+        }
+        $message = 'Impor selesai: ' . $imported_count . ' barang baru, ' . $updated_count . ' harga diperbarui, ' . $unchanged_count . ' tidak berubah.';
+        if ($imported_count + $updated_count > 0) try { updateStoreCache($store_id, 'global_stocks'); }
+        catch (Throwable $e) {
+            error_log('Import global stock CSV cache: ' . $e->getMessage());
+            $message .= ' Cache belum diperbarui. Gunakan Refresh.';
+        }
+        return $message;
+    }
     public function handleCatalog($action) {
-        try { $_SESSION['global_stock_success'] = $this->saveCatalog($action, $_POST); }
+        $input = $action === 'export_global_stock' ? $_GET : $_POST;
+        try {
+            if ($action === 'export_global_stock') {
+                $csv = $this->exportCsv($input);
+                header('Content-Type: text/csv; charset=UTF-8');
+                header('Content-Disposition: attachment; filename="Master_Barang_' . (int)$input['store_id'] . '_' . date('Y-m-d') . '.csv"');
+                header('Cache-Control: no-store');
+                echo $csv;
+                exit;
+            }
+            $_SESSION['global_stock_success'] = $action === 'import_global_stock' ? $this->importCsv($input, $_FILES['csv_file'] ?? null) : $this->saveCatalog($action, $input);
+        }
         catch (Throwable $e) {
             error_log('Center global stock catalog: ' . $e->getMessage());
             $_SESSION['global_stock_error'] = $e instanceof InvalidArgumentException || $e instanceof DomainException ? $e->getMessage() : 'Perubahan gagal disimpan. Seluruh perubahan dibatalkan.';
         }
         $filters = [];
         foreach (['store_id', 'month', 'category_id', 'search', 'tab'] as $key) {
-            if (is_string($_POST[$key] ?? null)) $filters[$key] = $_POST[$key];
+            if (is_string($input[$key] ?? null)) $filters[$key] = $input[$key];
         }
         // Kategori yang baru dihapus tidak boleh tertinggal pada filter.
         if ($action === 'delete_global_stock_category') $filters['category_id'] = 0;
-        if (isset($_POST['return_category_id']) && is_string($_POST['return_category_id']) && $action !== 'delete_global_stock_category') $filters['category_id'] = $_POST['return_category_id'];
+        if (isset($input['return_category_id']) && is_string($input['return_category_id']) && $action !== 'delete_global_stock_category') $filters['category_id'] = $input['return_category_id'];
         $base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
         header('Location: ' . ($base !== '' ? '/' . $base : '') . '/global-stocks?' . http_build_query($filters), true, 303);
         exit;

@@ -189,12 +189,6 @@ switch ($action) {
     case 'update_daily_global_stock':
         $globalStockController->updateDailyStock();
         break;
-    case 'export_csv_global_stock':
-        $globalStockController->exportCsv();
-        break;
-    case 'import_csv_global_stock':
-        $globalStockController->importCsv();
-        break;
     case 'delete_category_global_stock':
         $globalStockController->deleteCategory();
         break;
