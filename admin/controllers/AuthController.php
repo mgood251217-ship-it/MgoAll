@@ -108,8 +108,8 @@ class AuthController {
 
         $secret_key = $_ENV['RECAPTCHA_SECRET_KEY'] ?? '';
         $is_localhost = isLocalhostRequest();
-        $is_desktop_app = (($_SERVER['HTTP_X_CLIENT_TYPE'] ?? '') === 'desktop-app');
         $client_type = $_SERVER['HTTP_X_CLIENT_TYPE'] ?? '';
+        $is_app = in_array($client_type, ['desktop-app', 'mobile-app'], true);
 
         try {
             $retryAfter = (new LoginRateLimiter())->consume($username_input, $address);
@@ -126,15 +126,8 @@ class AuthController {
             exit;
         }
 
-        if ($client_type === 'mobile-app') {
-            $score_threshold = 0.1;
-        } elseif ($client_type === 'desktop-app') {
-            $score_threshold = 0.3;
-        } else {
+        if (!$is_localhost && !$is_app) {
             $score_threshold = 0.5;
-        }
-
-        if (!$is_localhost && !$is_desktop_app) {
             if (empty($recaptcha_response)) {
                 send_json_response(false, "reCAPTCHA tidak valid!");
                 exit;
@@ -186,7 +179,7 @@ class AuthController {
                 $this->insertActivity($fullUserData, $address, $date, $source);
 
                 $extra = [];
-                if (!$is_desktop_app) {
+                if (!$is_app) {
                     $downloadUrl = $this->getDesktopDownloadUrl();
                     if ($downloadUrl) {
                         $extra['show_desktop_promo'] = true;
