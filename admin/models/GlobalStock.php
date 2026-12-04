@@ -58,7 +58,7 @@ class GlobalStock {
     public function updateGlobalStock($data) {
         $stmt = $this->koneksi->prepare("UPDATE global_stocks SET name = ?, size = ?, price = ?, global_stock_category_id = ?
             WHERE id = ? AND store_id = ? AND EXISTS (SELECT 1 FROM global_stock_categories WHERE id = ? AND store_id = ?)");
-        $stmt->bind_param("ssdiiiii", $data->name, $data->size, $data->price, $data->category_id, $data->id, $data->store_id, $data->category_id, $data->store_id);
+        $stmt->bind_param("sssiiiii", $data->name, $data->size, $data->price, $data->category_id, $data->id, $data->store_id, $data->category_id, $data->store_id);
         $success = $stmt->execute();
         $stmt->close();
         return $success;
@@ -101,7 +101,13 @@ class GlobalStock {
         return $result;
     }
 
+    private function monthRange($pattern) {
+        $start = substr($pattern, 0, 7) . '-01';
+        return [$start, date('Y-m-t', strtotime($start))];
+    }
+
     public function getDeliveries($store_id, $selected_month_param) {
+        [$start, $end] = $this->monthRange($selected_month_param);
         $stmt = $this->koneksi->prepare("
             SELECT
                 d.id, d.qty, d.date,
@@ -117,10 +123,10 @@ class GlobalStock {
             JOIN stores s_to ON d.to_store_id = s_to.store_id
             JOIN global_stocks gs_from ON d.global_stock_id = gs_from.id
             WHERE (d.store_id = ? OR d.to_store_id = ?)
-            AND d.date LIKE ?
+            AND d.date >= ? AND d.date <= ?
             ORDER BY d.date ASC, d.id ASC
         ");
-        $stmt->bind_param("iis", $store_id, $store_id, $selected_month_param);
+        $stmt->bind_param("iiss", $store_id, $store_id, $start, $end);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -189,12 +195,13 @@ class GlobalStock {
     }
 
     public function getDailyValues($store_id, $selected_month_param) {
+        [$start, $end] = $this->monthRange($selected_month_param);
         $stmt = $this->koneksi->prepare("
             SELECT global_stock_id, DAY(date) as day_date, stock_in, stock_out
             FROM global_stock_daily_values
-            WHERE store_id = ? AND date LIKE ?
+            WHERE store_id = ? AND date >= ? AND date <= ?
         ");
-        $stmt->bind_param("is", $store_id, $selected_month_param);
+        $stmt->bind_param("iss", $store_id, $start, $end);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -202,20 +209,21 @@ class GlobalStock {
     }
 
     public function getTransferDailyTotals($store_id, $month_pattern) {
-        $stmt = $this->koneksi->prepare("SELECT global_stock_id, DAY(date) AS day_date, 0 AS stock_in, SUM(qty) AS stock_out
-            FROM global_stock_deliveries WHERE store_id = ? AND date LIKE ? GROUP BY global_stock_id, DAY(date)
+        [$start, $end] = $this->monthRange($month_pattern);
+        $stmt = $this->koneksi->prepare("SELECT global_stock_id, DAY(date) AS day_date, 0 AS stock_in, SUM(CAST(qty AS DECIMAL(18,4))) AS stock_out
+            FROM global_stock_deliveries WHERE store_id = ? AND date >= ? AND date <= ? GROUP BY global_stock_id, DAY(date)
             UNION ALL
-            SELECT to_global_stock_id AS global_stock_id, DAY(date) AS day_date, SUM(qty) AS stock_in, 0 AS stock_out
-            FROM global_stock_deliveries WHERE to_store_id = ? AND date LIKE ? GROUP BY to_global_stock_id, DAY(date)");
-        $stmt->bind_param('isis', $store_id, $month_pattern, $store_id, $month_pattern);
+            SELECT to_global_stock_id AS global_stock_id, DAY(date) AS day_date, SUM(CAST(qty AS DECIMAL(18,4))) AS stock_in, 0 AS stock_out
+            FROM global_stock_deliveries WHERE to_store_id = ? AND date >= ? AND date <= ? GROUP BY to_global_stock_id, DAY(date)");
+        $stmt->bind_param('ississ', $store_id, $start, $end, $store_id, $start, $end);
         $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
         return $rows;
     }
 
     public function getTransferTotals($stock_id, $store_id, $date) {
         $stmt = $this->koneksi->prepare("SELECT
-            COALESCE(SUM(CASE WHEN to_store_id = ? AND to_global_stock_id = ? THEN qty ELSE 0 END), 0) AS stock_in,
-            COALESCE(SUM(CASE WHEN store_id = ? AND global_stock_id = ? THEN qty ELSE 0 END), 0) AS stock_out
+            COALESCE(SUM(CASE WHEN to_store_id = ? AND to_global_stock_id = ? THEN CAST(qty AS DECIMAL(18,4)) ELSE 0 END), 0) AS stock_in,
+            COALESCE(SUM(CASE WHEN store_id = ? AND global_stock_id = ? THEN CAST(qty AS DECIMAL(18,4)) ELSE 0 END), 0) AS stock_out
             FROM global_stock_deliveries WHERE date = ?
                 AND ((store_id = ? AND global_stock_id = ?) OR (to_store_id = ? AND to_global_stock_id = ?))");
         $stmt->bind_param('iiiisiiii', $store_id, $stock_id, $store_id, $stock_id, $date, $store_id, $stock_id, $store_id, $stock_id);
@@ -249,21 +257,20 @@ class GlobalStock {
         $ids = array_values(array_unique(array_filter(array_map('intval', $stock_ids), function ($id) { return $id > 0; })));
         if (!$ids) return;
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        // Batasi ID barang dan pemiliknya sebelum menghapus riwayat apa pun.
         $owned = "SELECT id FROM global_stocks WHERE store_id = ? AND id IN ($placeholders)";
-        $params = array_merge([$store_id, $store_id], $ids);
         foreach (['global_stock_daily_values', 'global_stock_monthly_values'] as $table) {
-            $stmt = $this->koneksi->prepare("DELETE FROM $table WHERE store_id = ? AND global_stock_id IN ($owned)");
+            $stmt = $this->koneksi->prepare("SELECT 1 FROM $table WHERE store_id = ? AND global_stock_id IN ($owned) LIMIT 1");
+            $params = array_merge([$store_id, $store_id], $ids);
             $stmt->bind_param(str_repeat('i', count($params)), ...$params);
-            if (!$stmt->execute()) throw new RuntimeException('Riwayat stok gagal dihapus.');
-            $stmt->close();
+            $stmt->execute(); $used = $stmt->get_result()->num_rows > 0; $stmt->close();
+            if ($used) throw new DomainException('Barang atau kategori memiliki riwayat stok sehingga tidak dapat dihapus.');
         }
-        $params = array_merge($params, $params);
-        $stmt = $this->koneksi->prepare("DELETE FROM global_stock_deliveries
-            WHERE (store_id = ? AND global_stock_id IN ($owned)) OR (to_store_id = ? AND to_global_stock_id IN ($owned))");
+        $stmt = $this->koneksi->prepare("SELECT 1 FROM global_stock_deliveries
+            WHERE (store_id = ? AND global_stock_id IN ($owned)) OR (to_store_id = ? AND to_global_stock_id IN ($owned)) LIMIT 1");
+        $params = array_merge([$store_id, $store_id], $ids, [$store_id, $store_id], $ids);
         $stmt->bind_param(str_repeat('i', count($params)), ...$params);
-        if (!$stmt->execute()) throw new RuntimeException('Riwayat pengiriman gagal dihapus.');
-        $stmt->close();
+        $stmt->execute(); $used = $stmt->get_result()->num_rows > 0; $stmt->close();
+        if ($used) throw new DomainException('Barang atau kategori memiliki riwayat pengiriman sehingga tidak dapat dihapus.');
     }
 
     public function deleteCategory($id, $store_id) {
@@ -308,7 +315,7 @@ class GlobalStock {
 
     public function createDestinationStock($store_id, $category_id, $item) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("sissd", $store_id, $category_id, $item['name'], $item['size'], $item['price']);
+        $stmt->bind_param("sisss", $store_id, $category_id, $item['name'], $item['size'], $item['price']);
         $result = $stmt->execute() ? (int)$stmt->insert_id : 0;
         $stmt->close();
         return $result;
@@ -316,7 +323,7 @@ class GlobalStock {
 
     public function createDelivery($store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_deliveries (store_id, to_store_id, global_stock_id, to_global_stock_id, qty, date) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssiids", $store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date);
+        $stmt->bind_param("iiiiss", $store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -331,14 +338,19 @@ class GlobalStock {
         $stmt = $this->koneksi->prepare("SELECT $columns FROM global_stock_daily_values WHERE global_stock_id = ? AND store_id = ? AND date = ?");
         $stmt->bind_param("iss", $stock_id, $store_id, $date);
         $stmt->execute();
-        $result = $stmt->get_result()->fetch_assoc();
+        $rows = $stmt->get_result();
+        if ($rows->num_rows > 1) {
+            $stmt->close();
+            throw new DomainException('Ada data stok harian ganda untuk barang dan tanggal ini. Periksa data sebelum melanjutkan.');
+        }
+        $result = $rows->fetch_assoc();
         $stmt->close();
         return $result;
     }
 
     public function updateDailyStockIn($id, $quantity) {
         $stmt = $this->koneksi->prepare("UPDATE global_stock_daily_values SET stock_in = ? WHERE id = ?");
-        $stmt->bind_param("di", $quantity, $id);
+        $stmt->bind_param("si", $quantity, $id);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -346,7 +358,7 @@ class GlobalStock {
 
     public function createDailyStockIn($stock_id, $store_id, $quantity, $date) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_daily_values (global_stock_id, store_id, stock_in, stock_out, date) VALUES (?, ?, ?, 0, ?)");
-        $stmt->bind_param("isds", $stock_id, $store_id, $quantity, $date);
+        $stmt->bind_param("isss", $stock_id, $store_id, $quantity, $date);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -354,7 +366,7 @@ class GlobalStock {
 
     public function updateDailyStockOut($id, $quantity) {
         $stmt = $this->koneksi->prepare("UPDATE global_stock_daily_values SET stock_out = ? WHERE id = ?");
-        $stmt->bind_param("di", $quantity, $id);
+        $stmt->bind_param("si", $quantity, $id);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -362,7 +374,7 @@ class GlobalStock {
 
     public function createDailyStockOut($stock_id, $store_id, $quantity, $date) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_daily_values (global_stock_id, store_id, stock_in, stock_out, date) VALUES (?, ?, 0, ?, ?)");
-        $stmt->bind_param("isds", $stock_id, $store_id, $quantity, $date);
+        $stmt->bind_param("isss", $stock_id, $store_id, $quantity, $date);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -370,7 +382,7 @@ class GlobalStock {
 
     public function updateDailyStock($id, $stock_in, $stock_out) {
         $stmt = $this->koneksi->prepare("UPDATE global_stock_daily_values SET stock_in = ?, stock_out = ? WHERE id = ?");
-        $stmt->bind_param("ddi", $stock_in, $stock_out, $id);
+        $stmt->bind_param("ssi", $stock_in, $stock_out, $id);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -378,7 +390,7 @@ class GlobalStock {
 
     public function createDailyStock($stock_id, $store_id, $stock_in, $stock_out, $date) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_daily_values (global_stock_id, store_id, stock_in, stock_out, date) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("isdds", $stock_id, $store_id, $stock_in, $stock_out, $date);
+        $stmt->bind_param("issss", $stock_id, $store_id, $stock_in, $stock_out, $date);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -404,7 +416,7 @@ class GlobalStock {
 
     public function createMonthlyValue($stock_id, $store_id, $month, $initial) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_monthly_values (global_stock_id, store_id, month_year, initial_stock, final_stock) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("issdd", $stock_id, $store_id, $month, $initial, $initial);
+        $stmt->bind_param("issss", $stock_id, $store_id, $month, $initial, $initial);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
@@ -421,15 +433,16 @@ class GlobalStock {
 
     public function updateMonthlyInitial($id, $initial) {
         $stmt = $this->koneksi->prepare("UPDATE global_stock_monthly_values SET initial_stock = ? WHERE id = ?");
-        $stmt->bind_param("di", $initial, $id);
+        $stmt->bind_param("si", $initial, $id);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
     }
 
     public function getMonthlyMovementTotals($stock_id, $store_id, $month_pattern) {
-        $stmt = $this->koneksi->prepare("SELECT SUM(stock_in) as sm, SUM(stock_out) as sk FROM global_stock_daily_values WHERE global_stock_id = ? AND store_id = ? AND date LIKE ?");
-        $stmt->bind_param("iss", $stock_id, $store_id, $month_pattern);
+        [$start, $end] = $this->monthRange($month_pattern);
+        $stmt = $this->koneksi->prepare("SELECT SUM(CAST(stock_in AS DECIMAL(18,4))) as sm, SUM(CAST(stock_out AS DECIMAL(18,4))) as sk FROM global_stock_daily_values WHERE global_stock_id = ? AND store_id = ? AND date >= ? AND date <= ?");
+        $stmt->bind_param("iiss", $stock_id, $store_id, $start, $end);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -438,7 +451,7 @@ class GlobalStock {
 
     public function updateMonthlyFinal($id, $final) {
         $stmt = $this->koneksi->prepare("UPDATE global_stock_monthly_values SET final_stock = ? WHERE id = ?");
-        $stmt->bind_param("di", $final, $id);
+        $stmt->bind_param("si", $final, $id);
         $result = $stmt->execute();
         $stmt->close();
         return $result;
