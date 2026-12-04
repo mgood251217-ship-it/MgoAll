@@ -96,7 +96,7 @@ class GlobalStockController {
             $stocks[$id]['daily'] = [];
 
             for ($i = 1; $i <= 31; $i++) {
-                $stocks[$id]['daily'][$i] = ['sm' => 0, 'sk' => 0];
+                $stocks[$id]['daily'][$i] = ['sm' => 0, 'sk' => 0, 'transfer_in' => 0, 'transfer_out' => 0];
             }
         }
 
@@ -116,6 +116,14 @@ class GlobalStockController {
                 $day = (int)$row['day_date'];
                 $stocks[$row['global_stock_id']]['daily'][$day]['sm'] += $row['stock_in'];
                 $stocks[$row['global_stock_id']]['daily'][$day]['sk'] += $row['stock_out'];
+            }
+        }
+
+        foreach ($this->globalStockModel->getTransferDailyTotals($store_id, $selected_month_param) as $row) {
+            $id = $row['global_stock_id']; $day = (int)$row['day_date'];
+            if (isset($stocks[$id]['daily'][$day])) {
+                $stocks[$id]['daily'][$day]['transfer_in'] += $row['stock_in'];
+                $stocks[$id]['daily'][$day]['transfer_out'] += $row['stock_out'];
             }
         }
 
@@ -366,24 +374,68 @@ class GlobalStockController {
 
     public function updateDailyStock() {
         global $store_id;
-        $global_stock_id = (int) $_POST['global_stock_id'];
-        $stock_in        = (float) $_POST['stock_in'];
-        $stock_out       = (float) $_POST['stock_out'];
-        $date            = $_POST['date'];
-        $month_year      = date('Y-m', strtotime($date));
-
-        $this->requireStock($global_stock_id, $store_id);
-        $daily = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date);
-        if ($daily) {
-            $this->globalStockModel->updateDailyStock($daily['id'], $stock_in, $stock_out);
-        } else {
-            $this->globalStockModel->createDailyStock($global_stock_id, $store_id, $stock_in, $stock_out, $date);
+        $global_stock_id = $_POST['global_stock_id'] ?? 0;
+        $stock_in = $_POST['stock_in'] ?? '';
+        $stock_out = $_POST['stock_out'] ?? '';
+        $date = $_POST['date'] ?? '';
+        $mode = $_POST['stock_mode'] ?? 'total';
+        foreach ([$stock_in, $stock_out] as $value) {
+            if (!is_scalar($value) || is_bool($value) || !is_numeric($value) || !is_finite((float)$value) || (float)$value < 0) {
+                http_response_code(400);
+                send_json_response(false, 'Stok masuk dan keluar harus berupa angka 0 atau lebih.');
+            }
         }
-        $this->recalculateStock($global_stock_id, $store_id, $month_year);
-
-        updateStoreCache($store_id, 'global_stocks');
-        send_json_response(true, "Data stok berhasil diperbarui.");
-        exit;
+        if (!is_string($date) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts)
+            || (int)$parts[1] < 1000 || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1]) || !in_array($mode, ['manual', 'total'], true)) {
+            http_response_code(400);
+            send_json_response(false, 'Tanggal atau jenis pembaruan stok tidak valid.');
+        }
+        $this->requireStock($global_stock_id, $store_id);
+        $global_stock_id = (int)$global_stock_id;
+        $stock_in = (float)$stock_in; $stock_out = (float)$stock_out;
+        $transaction = false;
+        try {
+            if (!$this->koneksi->begin_transaction()) throw new RuntimeException('Transaksi stok gagal dimulai.');
+            $transaction = true;
+            // Memakai kunci yang sama dengan pengiriman agar pembaruan tidak saling menimpa.
+            if (count($this->globalStockModel->lockTransferStores($store_id, $store_id)) !== 1
+                || !$this->globalStockModel->getGlobalStocksByStoreId($global_stock_id, $store_id, true)) {
+                throw new RuntimeException('Barang sudah tidak tersedia.');
+            }
+            $transfers = $this->globalStockModel->getTransferTotals($global_stock_id, $store_id, $date);
+            $transfer_in = (float)$transfers['stock_in']; $transfer_out = (float)$transfers['stock_out'];
+            if ($mode === 'manual') {
+                $stock_in += $transfer_in; $stock_out += $transfer_out;
+            } else {
+                // Aplikasi lama mengirim total. Lindungi pengiriman, termasuk selisih kecil akibat float.
+                $tolerance = PHP_FLOAT_EPSILON * max(1, abs($stock_in), abs($stock_out), abs($transfer_in), abs($transfer_out)) * 8;
+                if ($stock_in + $tolerance < $transfer_in || $stock_out + $tolerance < $transfer_out) {
+                    throw new InvalidArgumentException('Total stok tidak boleh lebih kecil dari jumlah pengiriman antar cabang. Muat ulang data dan ubah stok manual saja.');
+                }
+                $stock_in = max($stock_in, $transfer_in); $stock_out = max($stock_out, $transfer_out);
+            }
+            if (!is_finite($stock_in) || !is_finite($stock_out)) throw new InvalidArgumentException('Jumlah stok terlalu besar.');
+            $daily = $this->globalStockModel->getDailyStock($global_stock_id, $store_id, $date);
+            $saved = $daily
+                ? $this->globalStockModel->updateDailyStock($daily['id'], $stock_in, $stock_out)
+                : $this->globalStockModel->createDailyStock($global_stock_id, $store_id, $stock_in, $stock_out, $date);
+            if (!$saved || !$this->recalculateStock($global_stock_id, $store_id, substr($date, 0, 7))) {
+                throw new RuntimeException('Perubahan stok gagal disimpan.');
+            }
+            if (!$this->koneksi->commit()) throw new RuntimeException('Perubahan stok gagal disimpan.');
+            $transaction = false;
+        } catch (Throwable $e) {
+            if ($transaction) $this->koneksi->rollback();
+            error_log('Update daily global stock: ' . $e->getMessage());
+            http_response_code($e instanceof InvalidArgumentException ? 409 : 500);
+            send_json_response(false, $e instanceof InvalidArgumentException ? $e->getMessage() : 'Stok gagal diperbarui. Seluruh perubahan dibatalkan.');
+        }
+        try { updateStoreCache($store_id, 'global_stocks'); }
+        catch (Throwable $e) {
+            error_log('Update daily global stock cache: ' . $e->getMessage());
+            send_json_response(true, 'Stok sudah diperbarui, tetapi cache belum diperbarui. Gunakan Update Cache.');
+        }
+        send_json_response(true, 'Data stok berhasil diperbarui.');
     }
 
     private function recalculateStock($stock_id, $store_id, $month_year) {

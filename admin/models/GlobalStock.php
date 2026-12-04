@@ -199,6 +199,28 @@ class GlobalStock {
         return $result;
     }
 
+    public function getTransferDailyTotals($store_id, $month_pattern) {
+        $stmt = $this->koneksi->prepare("SELECT global_stock_id, DAY(date) AS day_date, 0 AS stock_in, SUM(qty) AS stock_out
+            FROM global_stock_deliveries WHERE store_id = ? AND date LIKE ? GROUP BY global_stock_id, DAY(date)
+            UNION ALL
+            SELECT to_global_stock_id AS global_stock_id, DAY(date) AS day_date, SUM(qty) AS stock_in, 0 AS stock_out
+            FROM global_stock_deliveries WHERE to_store_id = ? AND date LIKE ? GROUP BY to_global_stock_id, DAY(date)");
+        $stmt->bind_param('isis', $store_id, $month_pattern, $store_id, $month_pattern);
+        $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
+    }
+
+    public function getTransferTotals($stock_id, $store_id, $date) {
+        $stmt = $this->koneksi->prepare("SELECT
+            COALESCE(SUM(CASE WHEN to_store_id = ? AND to_global_stock_id = ? THEN qty ELSE 0 END), 0) AS stock_in,
+            COALESCE(SUM(CASE WHEN store_id = ? AND global_stock_id = ? THEN qty ELSE 0 END), 0) AS stock_out
+            FROM global_stock_deliveries WHERE date = ?
+                AND ((store_id = ? AND global_stock_id = ?) OR (to_store_id = ? AND to_global_stock_id = ?))");
+        $stmt->bind_param('iiiisiiii', $store_id, $stock_id, $store_id, $stock_id, $date, $store_id, $stock_id, $store_id, $stock_id);
+        $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        return $row;
+    }
+
     public function getCategoryStockIds($id, $store_id) {
         $stmt = $this->koneksi->prepare('SELECT id FROM global_stocks WHERE global_stock_category_id = ? AND store_id = ?');
         $stmt->bind_param('ii', $id, $store_id);
