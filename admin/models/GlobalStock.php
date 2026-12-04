@@ -296,31 +296,6 @@ class GlobalStock {
         return $rows;
     }
 
-    public function findDestinationCategory($store_id, $name) {
-        $stmt = $this->koneksi->prepare("SELECT id FROM global_stock_categories WHERE store_id = ? AND name = ?");
-        $stmt->bind_param("ss", $store_id, $name);
-        $stmt->execute();
-        $result = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        return $result;
-    }
-
-    public function createDestinationCategory($store_id, $name) {
-        $stmt = $this->koneksi->prepare("INSERT INTO global_stock_categories (store_id, name) VALUES (?, ?)");
-        $stmt->bind_param("ss", $store_id, $name);
-        $result = $stmt->execute() ? (int)$stmt->insert_id : 0;
-        $stmt->close();
-        return $result;
-    }
-
-    public function createDestinationStock($store_id, $category_id, $item) {
-        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("sisss", $store_id, $category_id, $item['name'], $item['size'], $item['price']);
-        $result = $stmt->execute() ? (int)$stmt->insert_id : 0;
-        $stmt->close();
-        return $result;
-    }
-
     public function createDelivery($store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date) {
         $stmt = $this->koneksi->prepare("INSERT INTO global_stock_deliveries (store_id, to_store_id, global_stock_id, to_global_stock_id, qty, date) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("iiiiss", $store_id, $to_store_id, $stock_id, $to_stock_id, $qty, $date);
