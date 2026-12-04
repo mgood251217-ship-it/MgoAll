@@ -102,10 +102,12 @@ class GlobalStockController {
 
         $awal_list = $this->globalStockModel->getMonthlyValues($store_id, $selected_month);
 
+        $monthly_snapshots = [];
         foreach ($awal_list as $row) {
             if (isset($stocks[$row['global_stock_id']])) {
                 $stocks[$row['global_stock_id']]['sa_awal'] = $row['initial_stock'];
                 $stocks[$row['global_stock_id']]['sa_akhir'] = $row['final_stock'];
+                if ($row['month_year'] === $selected_month) $monthly_snapshots[$row['global_stock_id']] = true;
             }
         }
 
@@ -116,6 +118,9 @@ class GlobalStockController {
                 $day = (int)$row['day_date'];
                 $stocks[$row['global_stock_id']]['daily'][$day]['sm'] += $row['stock_in'];
                 $stocks[$row['global_stock_id']]['daily'][$day]['sk'] += $row['stock_out'];
+                if (!isset($monthly_snapshots[$row['global_stock_id']])) {
+                    $stocks[$row['global_stock_id']]['sa_akhir'] += $row['stock_in'] - $row['stock_out'];
+                }
             }
         }
 
