@@ -269,18 +269,36 @@ class GlobalStockController {
 
     public function sendStock() {
         global $store_id;
-        $global_stock_id     = (int) $_POST['global_stock_id'];
-        $to_store_id         = $_POST['to_store_id'];
-        $to_global_stock_id_input = $_POST['to_global_stock_id'];
-        $qty                 = (float) $_POST['qty'];
-        $date                = $_POST['date'];
-        $month_year          = date('Y-m', strtotime($date));
+        $global_stock_id = filter_var($_POST['global_stock_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $to_store_id = $_POST['to_store_id'] ?? null;
+        $to_global_stock_id_input = $_POST['to_global_stock_id'] ?? null;
+        $qty = $_POST['qty'] ?? null;
+        $date = $_POST['date'] ?? '';
 
-        $item = $this->requireStock($global_stock_id, $store_id);
+        if (!is_scalar($qty) || is_bool($qty) || !is_numeric($qty) || !is_finite((float)$qty) || (float)$qty <= 0) {
+            http_response_code(400);
+            send_json_response(false, 'Jumlah pengiriman harus berupa angka lebih dari 0.');
+        }
+        $qty = (float)$qty;
+        if (!is_string($date) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts)
+            || (int)$parts[1] < 1000 || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1])) {
+            http_response_code(400);
+            send_json_response(false, 'Tanggal pengiriman tidak valid. Gunakan format YYYY-MM-DD.');
+        }
+        $month_year = substr($date, 0, 7);
+        if (!$global_stock_id) {
+            http_response_code(400);
+            send_json_response(false, 'Pilih barang pengirim yang valid.');
+        }
+        $this->requireStock($global_stock_id, $store_id);
         $to_store_id = filter_var($to_store_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if (!$to_store_id || !$this->globalStockModel->getStore($to_store_id)) {
             http_response_code(404);
             send_json_response(false, 'Cabang tujuan tidak ditemukan.');
+        }
+        if ($to_store_id === (int)$store_id) {
+            http_response_code(400);
+            send_json_response(false, 'Cabang tujuan harus berbeda dari cabang pengirim.');
         }
         // Tujuan boleh cabang lain, tetapi barang penerimanya wajib milik cabang tersebut.
         if ($to_global_stock_id_input !== 'NEW') $this->requireStock($to_global_stock_id_input, $to_store_id);
