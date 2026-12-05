@@ -90,7 +90,8 @@ class CenterGlobalStockController {
                 'category' => $row['category_name'], 'stock' => globalStockNumber(globalStockReadUnits($row['current_stock']))];
         }, $migrationStocks) : [];
         $migrationReady = $permissions['migrate_global_stock'] && $model->hasOpeningAdjustments();
-        return compact('migrationReady', 'migrationStocks', 'permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
+        $canManageMasters = $access->isAll();
+        return compact('canManageMasters', 'migrationReady', 'migrationStocks', 'permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
     }
 
     public function catalogStore($action, $input, $write = true) {
@@ -154,6 +155,7 @@ class CenterGlobalStockController {
             $existing = $adding ? null : ($isCategory ? $model->getCategory($id, $store, true) : $model->getGlobalStocksByStoreId($id, $store, true));
             if (!$adding && !$existing) throw new DomainException('Barang atau kategori tidak ditemukan di toko ini.');
             if (!$isCategory && !$adding && !$deleting && !$metadata['explicit_unit']) $data->unit_type = $existing['unit_type'];
+            if (!$isCategory && !$adding && !$deleting && !empty($existing['global_stock_master_id']) && $data->unit_type !== $existing['unit_type']) throw new DomainException('Lepaskan hubungan Barang Global terlebih dahulu untuk mengganti satuan.');
             if (!$isCategory && !$deleting && !$model->getCategory($data->category_id, $store, true)) throw new DomainException('Kategori tidak ditemukan di toko ini.');
             if ($deleting) {
                 if ($isCategory) {

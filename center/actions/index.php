@@ -14,6 +14,10 @@ $administratorAccess = new AdministratorAccessController($koneksi);
 $administratorAccess->enforce($action, $_POST);
 
 switch ($action) {
+    case 'save_stock_master':
+        require_once __DIR__ . '/../controllers/GlobalStockMasterController.php';
+        (new GlobalStockMasterController($koneksi))->save();
+        break;
     case 'migrate_global_stock':
     case 'import_global_stock':
     case 'export_global_stock':

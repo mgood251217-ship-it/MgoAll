@@ -36,7 +36,7 @@ class AdministratorAccessController {
                 'migrate_finishing' => 'Migrasi finishing',
                 'copy_finishings' => 'Salin finishing ke cabang lain',
             ],
-            'Stok Global' => [
+            'Stok Opname' => [
                 'migrate_global_stock' => 'Migrasi/gabung barang stok',
                 'import_global_stock' => 'Impor CSV barang stok', 'export_global_stock' => 'Ekspor CSV barang stok',
                 'add_global_stock' => 'Tambah barang stok', 'edit_global_stock' => 'Ubah barang stok',

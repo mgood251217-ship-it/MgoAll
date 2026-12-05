@@ -136,6 +136,7 @@ class GlobalStockController {
         $global_stock_id = filter_var($_POST['global_stock_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $to_store_id = $_POST['to_store_id'] ?? null;
         $to_global_stock_id_input = $_POST['to_global_stock_id'] ?? null;
+        $automatic = ($_POST['stock_destination_mode'] ?? '') === 'global';
         $qty = $_POST['qty'] ?? null;
         $date = $_POST['date'] ?? '';
 
@@ -155,7 +156,7 @@ class GlobalStockController {
             http_response_code(400);
             send_json_response(false, 'Pilih barang pengirim yang valid.');
         }
-        $this->requireStock($global_stock_id, $store_id);
+        $source = $this->requireStock($global_stock_id, $store_id);
         $to_store_id = filter_var($to_store_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if (!$to_store_id || !$this->globalStockModel->getStore($to_store_id)) {
             http_response_code(404);
@@ -166,11 +167,11 @@ class GlobalStockController {
             send_json_response(false, 'Cabang tujuan harus berbeda dari cabang pengirim.');
         }
         // Tujuan boleh cabang lain, tetapi barang penerimanya wajib milik cabang tersebut.
-        if ($to_global_stock_id_input === 'NEW') {
+        if (!$automatic && empty($source['global_stock_master_id']) && $to_global_stock_id_input === 'NEW') {
             http_response_code(400);
             send_json_response(false, 'Barang dan kategori baru dikelola melalui Center. Pilih barang tujuan yang sudah tersedia.');
         }
-        $this->requireStock($to_global_stock_id_input, $to_store_id);
+        if (!$automatic && empty($source['global_stock_master_id'])) $this->requireStock($to_global_stock_id_input, $to_store_id);
 
         $transaction = false;
         try {
@@ -182,7 +183,12 @@ class GlobalStockController {
             $item = $this->globalStockModel->getGlobalStocksByStoreId($global_stock_id, $store_id, true);
             if (!$item) throw new RuntimeException('Barang pengirim sudah tidak tersedia.');
 
-            $to_global_stock_id = (int)$to_global_stock_id_input;
+            $master = (int)($item['global_stock_master_id'] ?? 0);
+            if ($automatic && !$master) throw new DomainException('Barang pengirim belum terhubung ke Barang Global. Hubungkan melalui Center terlebih dahulu.');
+            $to_global_stock_id = $master
+                ? $this->globalStockModel->getMasterDestination($to_store_id, $master)
+                : (int)$to_global_stock_id_input;
+            if ($master && !$automatic && $to_global_stock_id_input !== null && (string)$to_global_stock_id_input !== (string)$to_global_stock_id) throw new DomainException('Barang tujuan berbeda dengan hubungan Barang Global. Muat ulang data dan pilih barang yang terhubung.');
             $destination = $this->globalStockModel->getGlobalStocksByStoreId($to_global_stock_id, $to_store_id, true);
             if (!$destination) {
                 throw new RuntimeException('Barang tujuan sudah tidak tersedia.');
