@@ -25,6 +25,12 @@ class GlobalFinishing {
     }
 
     public function all() { return $this->query('SELECT * FROM global_finishings ORDER BY category, name, id'); }
+    public function catalogSummary($ids) {
+        if (!$ids) return [];
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        return $this->query("SELECT global_finishing_id AS id, COUNT(*) AS finishings, COUNT(DISTINCT store_id) AS stores
+            FROM finishings WHERE global_finishing_id IN ($marks) GROUP BY global_finishing_id",$ids);
+    }
     public function stores() { return $this->query('SELECT store_id, name FROM stores ORDER BY name, store_id'); }
 
     public function localFinishings($store, $lock = false) {

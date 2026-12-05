@@ -62,7 +62,8 @@ class GlobalFinishingController {
         $linkedCount=count(array_filter($locals,function($row){return $row['global_status']==='linked';}));
         $localCount=count($locals);
         $tracking=hasStockTracking($this->db,'finishings');
-        return compact('ready','tab','globals','stores','globalId','store','finishing','locals','local','selected','categories','category','options','linked','tracking','linkedCount','localCount');
+        $catalogSummary=$tab==='prices' ? array_column($this->model->catalogSummary(array_column($options,'id')),null,'id') : [];
+        return compact('catalogSummary','ready','tab','globals','stores','globalId','store','finishing','locals','local','selected','categories','category','options','linked','tracking','linkedCount','localCount');
     }
 
     private function matchStore($store, $globals) {
