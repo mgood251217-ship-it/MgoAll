@@ -26,6 +26,7 @@ class FailureReasonController {
     private function requestNames($data) {
         $names = [];
         foreach (self::FIELDS as $field => $type) {
+            if ($type === 'cause') continue;
             $values = $data[$field] ?? [];
             if (!is_array($values)) $values = explode(',', (string)$values);
             foreach ($values as $value) {
