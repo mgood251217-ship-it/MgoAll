@@ -18,11 +18,29 @@ $_SESSION['global_finishing_csrf']=$_SESSION['global_finishing_csrf'] ?? bin2hex
 $csrf=$escape($_SESSION['global_finishing_csrf']);
 $path=$base.'/global-finishings'; $action=$base.'/action?action=save_global_finishing';
 $global=$data['selected']; $local=$data['local'];
+header('Cache-Control: no-store');
 $filters=['tab'=>$data['tab'],'global_category'=>$data['category'],'global_id'=>$data['globalId'],'store_id'=>$data['store'],'finishing_id'=>$data['finishing']];
 $url=function($changes=[])use($path,$filters,$escape){return $escape($path.'?'.http_build_query(array_merge($filters,$changes)));};
 $hidden=function($except=[])use($filters,$escape){foreach($filters as $name=>$value)if(!in_array($name,$except,true))echo '<input type="hidden" name="'.$name.'" value="'.$escape($value).'">';};
 $creating=!$global && ($_GET['create'] ?? '')==='1';
 $connectionLabels=['linked'=>'Terhubung','unlinked'=>'Belum terhubung','missing'=>'Master tidak tersedia'];
+
+$modalStart=function($id,$title,$formId,$command)use($escape,$action,$csrf){ ?>
+<div class="modal fade global-finishing-modal" id="<?= $escape($id) ?>" tabindex="-1" aria-labelledby="<?= $escape($id) ?>Title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form method="post" action="<?= $escape($action) ?>" id="<?= $escape($formId) ?>" class="modal-content modal-content-custom">
+            <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="<?= $escape($command) ?>">
+            <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="<?= $escape($id) ?>Title"><?= $escape($title) ?></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+            <div class="modal-body modal-body-custom">
+<?php };
+$modalEnd=function($label)use($escape){ ?>
+            </div>
+            <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom"><?= $escape($label) ?></button></div>
+        </form>
+    </div>
+</div>
+<?php };
+
 ?>
 <div class="page-header"><h2>Finishing Global</h2></div>
 <?php foreach(['success','error'] as $type): ?>
@@ -46,48 +64,48 @@ $connectionLabels=['linked'=>'Terhubung','unlinked'=>'Belum terhubung','missing'
                     <?php foreach($data['categories'] as $category): ?><option value="<?= $escape($category) ?>" <?= $category===$data['category'] ? 'selected' : '' ?>><?= $escape($category ?: 'Tanpa Kategori') ?></option><?php endforeach; ?>
                 </select>
             </div>
+            <?php if($data['tab']==='links'): ?>
             <div class="form-group" style="flex:1"><label for="finishingGlobalId">Finishing global</label>
                 <select id="finishingGlobalId" name="global_id" class="form-control" onchange="this.form.submit()">
                     <option value="0">Pilih finishing</option>
                     <?php foreach($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id']===$data['globalId'] ? 'selected' : '' ?>><?= $escape($row['name'].' ('.$row['unit_type'].')') ?></option><?php endforeach; ?>
                 </select>
             </div>
+            <?php else: ?><input type="hidden" name="global_id" value="0"><?php endif; ?>
         </form>
     </div>
+
     <?php if($data['tab']==='prices'): ?>
-        <?php if($global): ?>
-            <div class="filter-card">
-                <h3><?= $escape($global['name']) ?></h3>
-                <p><?= $escape(($global['category'] ?: 'Tanpa Kategori').' / '.$global['unit_type']) ?></p>
-                <p class="small"><?= count($data['linked']) ?> finishing di <?= count(array_unique(array_column($data['linked'],'store_id'))) ?> cabang terhubung ke master ini.</p>
-                <form method="post" action="<?= $escape($action) ?>">
-                    <?php $hidden(); ?><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="prices">
-                    <div class="filter-form mb-3">
-                        <div class="form-group" style="flex:1"><label for="finishingMaklun">Maklun per <?= $escape($global['unit_type']) ?></label><input id="finishingMaklun" name="maklun_price" type="number" class="form-control" min="0" max="9999999999999.99" step="0.01" value="<?= $escape($global['maklun_price']) ?>" required></div>
-                        <div class="form-group" style="flex:1"><label for="finishingFailure">Kegagalan per <?= $escape($global['unit_type']) ?></label><input id="finishingFailure" name="failed_price" type="number" class="form-control" min="0" max="9999999999999.99" step="0.01" value="<?= $escape($global['failed_price']) ?>" required></div>
-                    </div>
-                    <button type="submit" class="btn-primary-custom">Simpan Harga</button>
-                </form>
-            </div>
-        <?php elseif(!$creating): ?><div class="filter-card">Pilih kategori dan finishing untuk mengatur tarif global.</div><?php endif; ?>
-        <details class="filter-card" <?= $creating ? 'open' : '' ?>>
-            <summary><?= $creating ? 'Tambah Finishing Global' : 'Kelola Data Finishing Global' ?></summary>
-            <?php if($global || $creating): ?>
-                <form method="post" action="<?= $escape($action) ?>" class="mt-3">
-                    <?php $hidden(); ?><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="save">
+        <div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingDataModal" data-finishing-id="0">Tambah Finishing Global</button></div>
+        <div class="table-container"><div class="table-scroll"><table class="table-modern">
+            <thead><tr><th>Nama Finishing</th><th>Satuan</th><th>Kelola Stok</th><th>Maklun</th><th>Kegagalan</th><th>Cabang Terhubung</th><th>Aksi</th></tr></thead>
+            <tbody><?php foreach($data['options'] as $row): ?>
+                <?php $summary=$data['catalogSummary'][$row['id']] ?? ['stores'=>0]; ?>
+                <tr><td><?= $escape($row['name']) ?></td><td><?= $escape($row['unit_type']) ?></td><td><?= (int)$row['track_stock']===1 ? 'Terbatas' : 'Tanpa batas' ?></td><td><?= format_rupiah($row['maklun_price']) ?></td><td><?= format_rupiah($row['failed_price']) ?></td><td><?= (int)$summary['stores'] ?> cabang</td>
+                    <td><div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#globalFinishingDataModal" data-finishing-id="<?= (int)$row['id'] ?>">Edit Finishing</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#globalFinishingPricesModal" data-finishing-id="<?= (int)$row['id'] ?>">Maklun &amp; Kegagalan</button>
+                    </div></td>
+                </tr>
+            <?php endforeach; ?>
+            <?php if(!$data['options']): ?><tr><td colspan="7" class="text-center">Belum ada finishing pada kategori ini.</td></tr><?php endif; ?>
+            </tbody>
+        </table></div></div>
+        <?php $modalStart('globalFinishingDataModal','Data Finishing Global','globalFinishingDataForm','save'); ?>
+                    <?php $hidden(); ?>
                     <div class="filter-form mb-3">
                         <div class="form-group" style="flex:2"><label for="finishingName">Nama finishing</label><input id="finishingName" name="name" class="form-control" value="<?= $escape($global['name'] ?? '') ?>" maxlength="255" required></div>
                         <div class="form-group"><label for="finishingCategory">Kategori</label><input id="finishingCategory" name="category" class="form-control" value="<?= $escape($global['category'] ?? $data['category']) ?>" maxlength="255"></div>
                         <div class="form-group"><label for="finishingUnit">Satuan</label><select id="finishingUnit" name="unit_type" class="form-control"><?php foreach(['PCS','M','CM'] as $unit): ?><option value="<?= $unit ?>" <?= ($global['unit_type'] ?? 'PCS')===$unit ? 'selected' : '' ?>><?= $unit ?></option><?php endforeach; ?></select></div>
                         <div class="form-group"><label for="finishingTracking">Kelola stok</label><select id="finishingTracking" name="track_stock" class="form-control"><option value="1" <?= (int)($global['track_stock'] ?? 1)===1 ? 'selected' : '' ?>>Stok terbatas</option><option value="0" <?= (int)($global['track_stock'] ?? 1)===0 ? 'selected' : '' ?>>Tanpa batas</option></select></div>
                     </div>
-                    <?php if($global): ?>
+
                         <div id="finishingSaveScope" class="mb-3">
                             <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah finishing global saja</label>
                             <label class="d-block"><input type="radio" name="save_scope" value="linked"> Ubah juga finishing yang terhubung</label>
                         </div>
                         <fieldset id="finishingLinkedFields" class="mb-3" hidden disabled>
-                            <p><?= count($data['linked']) ?> finishing di <?= count(array_unique(array_column($data['linked'],'store_id'))) ?> cabang terhubung. Centang kolom yang diterapkan.</p>
+                            <p id="finishingLinkedSummary"></p>
                             <div class="d-flex flex-wrap gap-3 mb-3">
                                 <?php foreach(['name'=>'Nama','category'=>'Kategori','unit_type'=>'Satuan','track_stock'=>'Kelola stok'] as $key=>$label): ?>
                                     <label><input type="checkbox" name="linked_fields[]" value="<?= $key ?>" <?= $key==='name' ? 'checked' : '' ?> <?= $key==='track_stock' && !$data['tracking'] ? 'disabled' : '' ?>> <?= $label ?></label>
@@ -97,12 +115,16 @@ $connectionLabels=['linked'=>'Terhubung','unlinked'=>'Belum terhubung','missing'
                             <label class="d-block mb-2"><input id="finishingApplyPrice" type="checkbox" name="linked_fields[]" value="price"> Harga jual</label>
                             <input id="finishingLinkedPrice" name="linked_price" type="number" class="form-control" min="0" max="9999999999999.99" step="0.01" placeholder="Harga jual semua finishing terhubung" disabled>
                         </fieldset>
-                    <?php endif; ?>
-                    <button type="submit" class="btn-secondary-custom">Simpan Data Finishing</button>
-                </form>
-            <?php endif; ?>
-            <?php if(!$creating): ?><a class="btn-secondary-custom mt-3" href="<?= $url(['global_id'=>0,'create'=>1]) ?>">Tambah Finishing Global</a><?php endif; ?>
-        </details>
+        <?php $modalEnd('Simpan Data Finishing'); ?>
+        <?php $modalStart('globalFinishingPricesModal','Tarif Maklun & Kegagalan','globalFinishingPricesForm','prices'); ?>
+                    <?php $hidden(); ?>
+                    <p><strong id="finishingTariffName"></strong></p>
+                    <p id="finishingTariffSummary" class="small"></p>
+                    <div class="filter-form mb-3">
+                        <div class="form-group" style="flex:1"><label for="finishingMaklun">Maklun per <span data-finishing-unit></span></label><input id="finishingMaklun" name="maklun_price" type="number" class="form-control" min="0" max="9999999999999.99" step="0.01" required></div>
+                        <div class="form-group" style="flex:1"><label for="finishingFailure">Kegagalan per <span data-finishing-unit></span></label><input id="finishingFailure" name="failed_price" type="number" class="form-control" min="0" max="9999999999999.99" step="0.01" required></div>
+                    </div>
+        <?php $modalEnd('Simpan Harga'); ?>
     <?php else: ?>
         <div class="filter-card">
             <form method="get" action="<?= $escape($path) ?>" class="filter-form">
@@ -123,28 +145,70 @@ $connectionLabels=['linked'=>'Terhubung','unlinked'=>'Belum terhubung','missing'
                     <?php if($local['global_name']!==null): ?><br>Finishing global: <strong><?= $escape($local['global_name']) ?></strong><?php endif; ?>
                 </p>
                 <?php if($global): ?>
-                    <form method="post" action="<?= $escape($action) ?>"><?php $hidden(); ?><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link"><p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= $escape($global['unit_type']) ?>).</p><button type="submit" class="btn-primary-custom">Simpan Hubungan</button></form>
+                    <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingLinkModal">Atur Hubungan</button>
+                    <?php $modalStart('globalFinishingLinkModal','Atur Hubungan Finishing','globalFinishingLinkForm','link'); ?>
+                        <?php $hidden(); ?><p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= $escape($global['unit_type']) ?>).</p>
+                    <?php $modalEnd('Simpan Hubungan'); ?>
                 <?php else: ?><p>Pilih finishing global tujuan di atas.</p><?php endif; ?>
                 <?php if(!empty($local['global_finishing_id'])): ?>
-                    <form method="post" action="<?= $escape($action) ?>" class="mt-3"><?php $hidden(['global_id']); ?><input type="hidden" name="global_id" value="0"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link"><button type="submit" class="btn-secondary-custom">Lepaskan Hubungan</button></form>
+                    <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingUnlinkModal">Lepaskan Hubungan</button>
+                    <?php $modalStart('globalFinishingUnlinkModal','Lepaskan Hubungan Finishing','globalFinishingUnlinkForm','link'); ?>
+                        <p>Lepaskan hubungan finishing <strong><?= $escape($local['name']) ?></strong> dari master global?</p>
+                        <?php $hidden(['global_id']); ?><input type="hidden" name="global_id" value="0">
+                    <?php $modalEnd('Lepaskan Hubungan'); ?>
                 <?php endif; ?>
             <?php endif; ?>
         </div>
-        <details class="filter-card"><summary>Hubungkan Nama yang Sama</summary>
-            <form method="post" action="<?= $escape($action) ?>" class="mt-3"><?php $hidden(); ?><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="match">
+        <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingMatchModal">Hubungkan Nama yang Sama</button>
+        <?php $modalStart('globalFinishingMatchModal','Hubungkan Nama yang Sama','globalFinishingMatchForm','match'); ?>
+                <?php $hidden(); ?>
                 <p>Finishing yang belum terhubung dicocokkan berdasarkan nama, satuan, dan kategori. Hubungan yang sudah ada dipertahankan.</p>
                 <label class="d-block mb-3"><input type="checkbox" name="all_stores" value="1"> Terapkan ke semua cabang</label>
-                <button type="submit" class="btn-secondary-custom">Hubungkan Nama yang Sama</button>
-            </form>
-        </details>
+        <?php $modalEnd('Hubungkan'); ?>
     <?php endif; ?>
 <?php endif; ?>
 <script>
 (() => {
+    const globals=<?= json_encode(array_column($data['globals'],null,'id'),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
+    const summaries=<?= json_encode($data['catalogSummary'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
+    const category=<?= json_encode($data['category'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
+    const unit=value=>({M2:'M',CM2:'CM','~':'PCS'}[value] || value);
+    const summary=id=>{const row=summaries[id] || {finishings:0,stores:0};return row.finishings+' finishing / '+row.stores+' cabang terhubung.';};
     const scope=document.getElementById('finishingSaveScope'),fields=document.getElementById('finishingLinkedFields');
-    if (!scope || !fields) return;
     const check=document.getElementById('finishingApplyPrice'),price=document.getElementById('finishingLinkedPrice');
-    function update() { const apply=scope.querySelector('input:checked').value==='linked'; fields.hidden=!apply; fields.disabled=!apply; price.disabled=!apply || !check.checked; price.required=!price.disabled; }
-    scope.addEventListener('change',update); fields.addEventListener('change',update); update();
+    const updateScope=()=>{
+        if(!scope) return;
+        const apply=!scope.hidden && scope.querySelector('input:checked')?.value==='linked';
+        fields.hidden=!apply;fields.disabled=!apply;price.disabled=!apply || !check.checked;price.required=!price.disabled;
+    };
+    scope?.addEventListener('change',updateScope);fields?.addEventListener('change',updateScope);
+    document.querySelectorAll('.global-finishing-modal').forEach(modal=>{
+        document.body.append(modal);
+        const form=modal.querySelector('form'),submit=form.querySelector('[type=submit]');
+        modal.addEventListener('show.bs.modal',event=>{
+            form.reset();delete form.dataset.busy;submit.disabled=false;
+            const id=Number(event.relatedTarget?.dataset.finishingId || 0),item=globals[id];
+            if(form.id==='globalFinishingDataForm'){
+                form.elements.global_id.value=item?.id || 0;
+                form.elements.name.value=item?.name || '';form.elements.category.value=item?.category ?? category;
+                form.elements.unit_type.value=unit(item?.unit_type || 'PCS');form.elements.track_stock.value=String(item?.track_stock ?? 1);
+                document.getElementById('globalFinishingDataModalTitle').textContent=item ? 'Edit Finishing Global' : 'Tambah Finishing Global';
+                document.getElementById('finishingLinkedSummary').textContent=summary(id);
+                scope.hidden=!item;scope.querySelectorAll('input').forEach(input=>{input.disabled=!item;});updateScope();
+            }else if(form.id==='globalFinishingPricesForm'){
+                if(!item){event.preventDefault();return;}
+                form.elements.global_id.value=item.id;form.elements.maklun_price.value=item.maklun_price;form.elements.failed_price.value=item.failed_price;
+                document.getElementById('finishingTariffName').textContent=item.name;document.getElementById('finishingTariffSummary').textContent=summary(id);
+                form.querySelectorAll('[data-finishing-unit]').forEach(label=>{label.textContent=unit(item.unit_type);});
+            }
+        });
+        form.addEventListener('submit',event=>{
+            if(form.dataset.busy || !form.reportValidity()){event.preventDefault();return;}
+            form.dataset.busy='1';submit.disabled=true;
+        });
+    });
+    <?php if($creating && $data['ready'] && $data['tab']==='prices'): ?>
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('globalFinishingDataModal')).show();
+    <?php endif; ?>
 })();
 </script>
