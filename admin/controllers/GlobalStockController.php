@@ -184,11 +184,11 @@ class GlobalStockController {
             if (!$item) throw new RuntimeException('Barang pengirim sudah tidak tersedia.');
 
             $master = (int)($item['global_stock_master_id'] ?? 0);
-            if ($automatic && !$master) throw new DomainException('Barang pengirim belum terhubung ke Barang Global. Hubungkan melalui Center terlebih dahulu.');
+            if ($automatic && !$master) throw new DomainException('Barang pengirim belum terhubung ke Master Stok Opname. Hubungkan melalui Center terlebih dahulu.');
             $to_global_stock_id = $master
                 ? $this->globalStockModel->getMasterDestination($to_store_id, $master)
                 : (int)$to_global_stock_id_input;
-            if ($master && !$automatic && $to_global_stock_id_input !== null && (string)$to_global_stock_id_input !== (string)$to_global_stock_id) throw new DomainException('Barang tujuan berbeda dengan hubungan Barang Global. Muat ulang data dan pilih barang yang terhubung.');
+            if ($master && !$automatic && $to_global_stock_id_input !== null && (string)$to_global_stock_id_input !== (string)$to_global_stock_id) throw new DomainException('Barang tujuan berbeda dengan hubungan Master Stok Opname. Muat ulang data dan pilih barang yang terhubung.');
             $destination = $this->globalStockModel->getGlobalStocksByStoreId($to_global_stock_id, $to_store_id, true);
             if (!$destination) {
                 throw new RuntimeException('Barang tujuan sudah tidak tersedia.');

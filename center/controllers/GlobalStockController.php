@@ -160,7 +160,7 @@ class CenterGlobalStockController {
             $existing = $adding ? null : ($isCategory ? $model->getCategory($id, $store, true) : $model->getGlobalStocksByStoreId($id, $store, true));
             if (!$adding && !$existing) throw new DomainException('Barang atau kategori tidak ditemukan di toko ini.');
             if (!$isCategory && !$adding && !$deleting && !$metadata['explicit_unit']) $data->unit_type = $existing['unit_type'];
-            if (!$isCategory && !$adding && !$deleting && !empty($existing['global_stock_master_id']) && $data->unit_type !== $existing['unit_type']) throw new DomainException('Lepaskan hubungan Barang Global terlebih dahulu untuk mengganti satuan.');
+            if (!$isCategory && !$adding && !$deleting && !empty($existing['global_stock_master_id']) && $data->unit_type !== $existing['unit_type']) throw new DomainException('Lepaskan hubungan Master Stok Opname terlebih dahulu untuk mengganti satuan.');
             if (!$isCategory && !$deleting && !$model->getCategory($data->category_id, $store, true)) throw new DomainException('Kategori tidak ditemukan di toko ini.');
             if ($deleting) {
                 if ($isCategory) {

@@ -29,7 +29,7 @@ class CenterGlobalStockMigrationController {
             if (count($stocks) !== count($ids)) throw new DomainException('Barang sumber atau tujuan sudah tidak tersedia di toko ini. Muat ulang halaman.');
             $destination = $stocks[$target];
             $masters = array_values(array_unique(array_filter(array_map(fn($row) => (int)($row['global_stock_master_id'] ?? 0), $stocks))));
-            if (count($masters) > 1) throw new DomainException('Barang terhubung ke master global berbeda. Sesuaikan hubungan melalui Barang Global sebelum menggabungkan.');
+            if (count($masters) > 1) throw new DomainException('Barang terhubung ke master stok opname berbeda. Sesuaikan hubungan melalui Master Stok Opname sebelum menggabungkan.');
             foreach ($stocks as $stock) if ($stock['unit_type'] !== $destination['unit_type']) throw new DomainException('Satuan seluruh barang sumber dan tujuan harus sama. Sesuaikan satuannya di Center terlebih dahulu.');
             if ($model->hasForeignMigrationHistory($store, $ids)) throw new DomainException('Ada riwayat barang yang memakai cabang berbeda dari pemiliknya. Perbaiki riwayat tersebut sebelum migrasi.');
             $deliveries = $model->lockMigrationDeliveries($store, $ids);
@@ -97,7 +97,7 @@ class CenterGlobalStockMigrationController {
             $saved = $model->lockMigrationStocks($store, [$target])[0];
             if (globalStockReadUnits($saved['current_stock']) !== $ending) throw new DomainException('Saldo gabungan tidak dapat disimpan dengan tepat pada tipe kolom stok saat ini.');
             if (!$model->deleteMigrationSources($store, $sources)) throw new RuntimeException('Barang sumber gagal dihapus.');
-            if ($masters && !$model->setMasterLink($store, $target, $masters[0])) throw new RuntimeException('Hubungan barang global gagal dipindahkan.');
+            if ($masters && !$model->setMasterLink($store, $target, $masters[0])) throw new RuntimeException('Hubungan master stok opname gagal dipindahkan.');
             if (!$this->db->commit()) throw new RuntimeException('Migrasi gagal disimpan.');
         } catch (Throwable $e) {
             $this->db->rollback();

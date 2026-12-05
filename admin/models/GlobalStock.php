@@ -39,7 +39,7 @@ class GlobalStock {
         $stmt = $this->koneksi->prepare('SELECT id FROM global_stocks WHERE store_id = ? AND global_stock_master_id = ? ORDER BY id FOR UPDATE');
         $stmt->bind_param('ii', $store, $master); $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
-        if (count($rows) !== 1) throw new DomainException('Barang global belum terhubung dengan tepat pada cabang tujuan. Hubungkan melalui Center > Barang Global.');
+        if (count($rows) !== 1) throw new DomainException('Master stok opname belum terhubung dengan tepat pada cabang tujuan. Hubungkan melalui Center > Master Stok Opname.');
         return (int)$rows[0]['id'];
     }
 

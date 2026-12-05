@@ -10,7 +10,7 @@ $sidebarGroups = [
         ['path' => 'products', 'label' => 'Produk', 'icon' => 'fa-box', 'routes' => ['products', 'product-variants', 'price-tiers', 'promotions', 'package-prices', 'laser-conversions']],
         ['path' => 'global-products', 'label' => 'Produk Global', 'icon' => 'fa-globe', 'all' => true],
         ['path' => 'global-finishings', 'label' => 'Finishing Global', 'icon' => 'fa-globe', 'all' => true],
-        ['path' => 'global-stock-masters', 'label' => 'Barang Global', 'icon' => 'fa-boxes-stacked', 'all' => true],
+        ['path' => 'global-stock-masters', 'label' => 'Master Stok Opname', 'icon' => 'fa-boxes-stacked', 'all' => true],
         ['path' => 'stores', 'label' => 'Toko', 'icon' => 'fa-store'],
         ['path' => 'users', 'label' => 'Pengguna', 'icon' => 'fa-users'],
     ]],

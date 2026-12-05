@@ -58,7 +58,7 @@ class GlobalStockMasterController {
         if ($category && !in_array($category, array_column($categories, 'id'))) throw new InvalidArgumentException('Kategori global tidak tersedia.');
         if ($store && !in_array($store, array_column($stores, 'store_id'))) throw new InvalidArgumentException('Toko tidak tersedia.');
         $selected = $id ? $this->model->find($id) : null;
-        if ($id && !$selected) throw new InvalidArgumentException('Barang global tidak tersedia.');
+        if ($id && !$selected) throw new InvalidArgumentException('Master stok opname tidak tersedia.');
         $options = array_values(array_filter($items, fn($row) => !$category || (int)$row['category_id'] === $category));
         $localItems = $ready && $store && $tab === 'links' ? $this->model->localItems($store) : [];
         $local = null;
@@ -132,7 +132,7 @@ class GlobalStockMasterController {
     private function provideToAll($input, $stores) {
         $id = $this->integer($input['master_id'] ?? null, 1);
         $global = $this->model->find($id);
-        if (!$global) throw new DomainException('Barang global tidak tersedia.');
+        if (!$global) throw new DomainException('Master stok opname tidak tersedia.');
         $scope = $input['provide_scope'] ?? 'variant';
         if (!in_array($scope, ['variant', 'product'], true)) throw new InvalidArgumentException('Pilihan penambahan barang tidak valid.');
         $masters = $scope === 'variant' ? [$global] : array_values(array_filter($this->model->all(),
@@ -183,14 +183,14 @@ class GlobalStockMasterController {
             }
         }
         $message = "$created barang ditambahkan dengan stok awal 0; $connected barang lama dihubungkan di " . count($changed) . " cabang. $existing sudah terhubung.";
-        if ($skipped) $message .= " $skipped dilewati karena duplikat atau terhubung ke barang global lain: " . implode('; ', $issues) . ($skipped > count($issues) ? '; dan lainnya.' : '.');
+        if ($skipped) $message .= " $skipped dilewati karena duplikat atau terhubung ke master stok opname lain: " . implode('; ', $issues) . ($skipped > count($issues) ? '; dan lainnya.' : '.');
         return ['stores' => $changed, 'message' => $message];
     }
 
     public function execute($input) {
         if (!$this->canView()) throw new DomainException('Halaman ini hanya untuk akun dengan akses ALL.');
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_string($input['csrf'] ?? null) || empty($_SESSION['stock_master_csrf']) || !hash_equals($_SESSION['stock_master_csrf'], $input['csrf'])) throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
-        if (!$this->model->isAvailable() || !(new GlobalStock($this->db))->hasVariantUnits()) throw new DomainException('Jalankan SQL persiapan Barang Global dan migrasi varian/satuan terlebih dahulu.');
+        if (!$this->model->isAvailable() || !(new GlobalStock($this->db))->hasVariantUnits()) throw new DomainException('Jalankan SQL persiapan Master Stok Opname dan migrasi varian/satuan terlebih dahulu.');
         $command = $input['command'] ?? '';
         if (!in_array($command, ['auto_link', 'category', 'item', 'delete', 'link', 'provide', 'provide_all'], true)) throw new InvalidArgumentException('Tindakan tidak tersedia.');
         if (!$this->db->begin_transaction()) throw new RuntimeException('Transaksi gagal dimulai.');
@@ -214,7 +214,7 @@ class GlobalStockMasterController {
                 $categories = array_column($this->model->categories(), null, 'id');
                 if (!isset($categories[$category])) throw new DomainException('Kategori global tidak tersedia.');
                 $existing = $id ? $this->model->find($id) : null;
-                if ($id && !$existing) throw new DomainException('Barang global tidak tersedia.');
+                if ($id && !$existing) throw new DomainException('Master stok opname tidak tersedia.');
                 $scope = $input['save_scope'] ?? 'global';
                 if (!in_array($scope, ['global', 'linked'], true)) throw new InvalidArgumentException('Pilihan penerapan tidak valid.');
                 $fields = $scope === 'linked' ? ($input['linked_fields'] ?? []) : [];
@@ -227,26 +227,26 @@ class GlobalStockMasterController {
                 if (strlen($unit) > 32 || $price === null || moneyCents($price) < 0) throw new InvalidArgumentException('Satuan atau harga tidak valid.');
                 if ($id && !in_array('unit_type', $fields, true) && $this->model->hasDifferentUnit($id, $unit)) throw new DomainException('Untuk mengganti satuan, pilih Ubah juga barang cabang yang terhubung dan centang Satuan.');
                 $key = $this->identity($category, $name, $variant, $unit);
-                foreach ($this->model->all() as $row) if ($row['identity_key'] === $key && (int)$row['id'] !== $id) throw new DomainException('Barang global dengan kategori, nama, varian, dan satuan tersebut sudah ada.');
+                foreach ($this->model->all() as $row) if ($row['identity_key'] === $key && (int)$row['id'] !== $id) throw new DomainException('Master stok opname dengan kategori, nama, varian, dan satuan tersebut sudah ada.');
                 $data = ['category_id' => $category, 'name' => $name, 'variant' => $variant, 'unit_type' => $unit, 'price' => $price, 'identity_key' => $key];
                 $id = $this->model->saveItem($data, $id);
-                $message = 'Barang global disimpan.';
+                $message = 'Master stok opname disimpan.';
                 if ($scope === 'linked') {
                     $result = $this->applyToLinked($id, $data, $categories[$category]['name'], $fields, $stores);
                     $changed = $result['stores'];
                     $message .= ' Kolom terpilih diterapkan ke ' . $result['count'] . ' barang di ' . count($changed) . ' cabang.';
                 }
             } elseif ($command === 'delete') {
-                $this->model->deleteItem($this->integer($input['id'] ?? null, 1)); $message = 'Barang global dihapus.';
+                $this->model->deleteItem($this->integer($input['id'] ?? null, 1)); $message = 'Master stok opname dihapus.';
             } else {
                 $store = $this->integer($input['store_id'] ?? null, 1);
                 if (!isset($stores[$store])) throw new DomainException('Toko tidak tersedia.');
                 $master = $this->integer($input['master_id'] ?? 0); $global = $master ? $this->model->find($master) : null;
-                if ($master && !$global) throw new DomainException('Barang global tidak tersedia.');
+                if ($master && !$global) throw new DomainException('Master stok opname tidak tersedia.');
                 $stock = new GlobalStock($this->db);
                 if ($command === 'provide') {
-                    if (!$global) throw new DomainException('Pilih barang global terlebih dahulu.');
-                    if ($this->model->linkedInStore($store, $master)) throw new DomainException('Barang global sudah terhubung pada toko ini.');
+                    if (!$global) throw new DomainException('Pilih master stok opname terlebih dahulu.');
+                    if ($this->model->linkedInStore($store, $master)) throw new DomainException('Master stok opname sudah terhubung pada toko ini.');
                     // Gunakan barang lama bila cocok; jangan membuat duplikat tanpa sengaja.
                     $matches = array_filter($this->model->localItems($store), fn($row) => $this->text($row['name']) === $this->text($global['name']) && $this->text($row['variant']) === $this->text($global['variant']) && $this->text($row['unit_type']) === $global['unit_type']);
                     if ($matches) throw new DomainException('Barang yang sama sudah ada pada toko ini. Hubungkan barang tersebut terlebih dahulu.');
@@ -259,7 +259,7 @@ class GlobalStockMasterController {
                     $data = (object)['store_id' => $store, 'name' => $global['name'], 'variant' => $global['variant'], 'unit_type' => $global['unit_type'], 'price' => $global['price'], 'global_stock_category_id' => $category];
                     if (!$stock->createGlobalStock($data)) throw new RuntimeException('Barang cabang gagal dibuat.');
                     $this->model->link($store, $this->db->insert_id, $master);
-                    $message = 'Barang ditambahkan ke toko dengan stok awal 0 dan terhubung ke Barang Global.';
+                    $message = 'Barang ditambahkan ke toko dengan stok awal 0 dan terhubung ke Master Stok Opname.';
                 } else {
                     $localId = $this->integer($input['local_id'] ?? null, 1);
                     $local = $stock->getGlobalStocksByStoreId($localId, $store, true);

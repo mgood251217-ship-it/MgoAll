@@ -10,7 +10,7 @@ class GlobalStockMaster {
     private function statement($sql, $types = '', $params = []) {
         $stmt = $this->db->prepare($sql);
         if ($params) $stmt->bind_param($types, ...$params);
-        if (!$stmt->execute()) throw new RuntimeException('Data barang global gagal disimpan.');
+        if (!$stmt->execute()) throw new RuntimeException('Data master stok opname gagal disimpan.');
         return $stmt;
     }
 
@@ -115,7 +115,7 @@ class GlobalStockMaster {
     }
 
     public function deleteItem($id) {
-        if ($this->rows('SELECT id FROM global_stocks WHERE global_stock_master_id = ? LIMIT 1', 'i', [$id])) throw new DomainException('Barang global masih terhubung dengan barang cabang.');
+        if ($this->rows('SELECT id FROM global_stocks WHERE global_stock_master_id = ? LIMIT 1', 'i', [$id])) throw new DomainException('Master stok opname masih terhubung dengan barang cabang.');
         $stmt = $this->statement('DELETE FROM global_stock_masters WHERE id = ?', 'i', [$id]); $stmt->close();
     }
 }
