@@ -24,6 +24,8 @@ $csrf = $escape($_SESSION['global_product_csrf']);
 $path = $base . '/global-products';
 $action = $base . '/action?action=save_global_product';
 $global = $data['selected'];
+$modalOnly = ($_GET['modal_only'] ?? '') === '1';
+header('Cache-Control: no-store');
 $filters = [
     'tab' => $data['tab'], 'global_category' => $data['category'], 'global_id' => $data['globalId'],
     'store_id' => $data['store'], 'local_category' => $data['localCategory'], 'product_id' => $data['product']
@@ -83,6 +85,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php if ($data['tab'] === 'links'): ?>
             <div class="form-group" style="flex:1">
                 <label for="globalProduct"><?= $data['tab'] === 'links' ? 'Produk global tujuan' : 'Produk global' ?></label>
                 <select name="global_id" id="globalProduct" class="form-control" onchange="this.form.submit()">
@@ -92,6 +95,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php else: ?><input type="hidden" name="global_id" value="0"><?php endif; ?>
         </form>
     </div>
 
@@ -99,39 +103,29 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
 
 
     <?php if ($data['tab'] === 'prices'): ?>
+
         <div class="d-flex flex-wrap gap-2 mb-3">
-<button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="new">Tambah Produk Global</button>
-            <?php if ($global): ?>
-<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="edit">Edit Produk</button>
-<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalPricesModal" >Atur Maklun &amp; Kegagalan</button>
-<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalProvisionModal" >Kelola Varian / Tambah ke Cabang</button>
-                <?php if ($data['variants']): ?>
-<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalVariantSaleModal" >Harga Jual Varian</button>
-                <?php endif; ?>
-            <?php endif; ?>
+            <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="new">Tambah Produk Global</button>
         </div>
+        <p id="globalProductModalFeedback" role="status" class="small" hidden></p>
+        <div class="table-container"><div class="table-scroll"><table class="table-modern">
+            <thead><tr><th>Nama Produk</th><th>Satuan</th><th>Varian</th><th>Cabang Terhubung</th><th>Aksi</th></tr></thead>
+            <tbody>
+            <?php foreach ($data['globalOptions'] as $row): ?>
+                <?php $summary = $data['catalogSummary'][$row['id']] ?? ['variants' => 0, 'stores' => 0]; ?>
+                <tr><td><?= $escape($row['name']) ?></td><td><?= $escape($row['unit_type']) ?></td><td><?= (int)$summary['variants'] ?></td><td><?= (int)$summary['stores'] ?> cabang</td>
+                    <td><div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-warning" data-global-product="<?= (int)$row['id'] ?>" data-global-modal="globalProductDataModal" data-global-product-mode="edit">Edit Produk</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-global-product="<?= (int)$row['id'] ?>" data-global-modal="globalPricesModal">Maklun &amp; Kegagalan</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-global-product="<?= (int)$row['id'] ?>" data-global-modal="globalProvisionModal">Varian / Tambah ke Cabang</button>
+                        <?php if ($summary['variants']): ?><button type="button" class="btn btn-sm btn-secondary" data-global-product="<?= (int)$row['id'] ?>" data-global-modal="globalVariantSaleModal">Harga Jual Varian</button><?php endif; ?>
+                    </div></td>
+                </tr>
+            <?php endforeach; ?>
+            <?php if (!$data['globalOptions']): ?><tr><td colspan="5" class="text-center">Belum ada produk pada kategori ini.</td></tr><?php endif; ?>
+            </tbody>
+        </table></div></div>
         <?php if ($global): ?>
-            <div class="filter-card">
-                <h3><?= $escape($global['name']) ?></h3>
-                <p><?= $escape(($global['category'] ?: 'Tanpa Kategori') . ' / ' . $global['unit_type']) ?> / <?= tracksStock($global) ? 'Stok terbatas' : 'Tanpa batas' ?></p>
-                <p><?= (int)$data['linkedSummary']['products'] ?> produk / <?= (int)$data['linkedSummary']['stores'] ?> cabang terhubung.</p>
-                <div class="d-flex flex-wrap gap-4"><span>Maklun: <strong><?= format_rupiah($global['maklun_price']) ?></strong></span><?php if ($data['failureReady']): ?><span>Kegagalan: <strong><?= format_rupiah($global['failed_price']) ?></strong></span><?php endif; ?></div>
-                <?php if ($data['variants']): ?>
-                    <div class="table-scroll mt-3"><table class="table-modern">
-                        <thead><tr><th>Varian</th><th>Maklun</th><th>Kegagalan</th><th>Harga jual</th><th>Terhubung</th><th>Aksi</th></tr></thead>
-                        <tbody><?php foreach ($data['variants'] as $variant): ?>
-                            <?php $sales = $data['variantSales'][$variant['id']] ?? null; $samePrice = $sales && (string)$sales['min_price'] === (string)$sales['max_price']; ?>
-                            <tr><td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
-                                <td><?= format_rupiah($variant['maklun_price'] ?? $global['maklun_price']) ?></td>
-                                <td><?= $data['variantFailureReady'] ? format_rupiah($variant['failed_price'] ?? $global['failed_price']) : '-' ?></td>
-                                <td><?= $sales ? $escape(format_rupiah($sales['min_price']) . ($samePrice ? '' : ' - ' . format_rupiah($sales['max_price']))) : '-' ?></td>
-                                <td><?= $sales ? (int)$sales['variant_count'] . ' varian / ' . (int)$sales['store_count'] . ' cabang' : 'Belum terhubung' ?></td>
-                                <td><button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#globalProvisionModal" data-global-mode="edit" data-global-variant="<?= (int)$variant['id'] ?>">Edit</button></td>
-                            </tr>
-                        <?php endforeach; ?></tbody>
-                    </table></div>
-                <?php endif; ?>
-            </div>
 <?php $modalStart('globalProvisionModal', 'Kelola Produk / Varian', 'globalProvisionForm', 'provide_all', 'xl'); ?>
                     <?php $hidden(); ?>
 
@@ -316,7 +310,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
 <?php $modalEnd('Terapkan Harga ke Semua Cabang', 'saveGlobalVariantSales', true); ?>
 <?php endif; ?>
 
-        <?php else: ?><div class="filter-card">Pilih kategori dan produk untuk melihat data atau mengelolanya.</div><?php endif; ?>
+        <?php endif; ?>
 <?php $modalStart('globalProductDataModal', 'Data Produk Global', 'globalProductDataForm', 'save', 'lg'); ?>
                     <?php $hidden(); ?>
 
@@ -500,7 +494,13 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     <?php endif; ?>
 <?php endif; ?>
 
+
+<script type="application/json" id="globalProductModalContext"><?= json_encode(['product' => $global, 'category' => $data['category'], 'creating' => $creating, 'ready' => $data['ready'], 'tab' => $data['tab']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<?php if (!$modalOnly): ?>
 <script>
+function initializeGlobalProductModals() {
+    const context = JSON.parse(document.getElementById('globalProductModalContext').textContent);
+
 (() => {
     const scope = document.getElementById('globalSaveScope');
     const fields = document.getElementById('globalPropagationFields');
@@ -519,9 +519,9 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     fields.addEventListener('change', updateFields);
     updateFields();
 })();
-</script>
 
-<script>
+
+
 (() => {
     const form = document.getElementById('globalProvisionForm');
     if (!form) return;
@@ -572,7 +572,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     form.addEventListener('variant-options-change', event => {
         form.dataset.variantReady = Object.keys(event.detail).length ? '1' : '0';
         const name = form.querySelector('[data-auto-meter]');
-        if (name && !name.dataset.manual) name.value = [<?= json_encode($global['name'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, ...Object.values(event.detail)].join(' ').toUpperCase().slice(0, 150);
+        if (name && !name.dataset.manual) name.value = [context.product?.name || '', ...Object.values(event.detail)].join(' ').toUpperCase().slice(0, 150);
         update();
     });
     form.addEventListener('input', event => { if (event.target.matches('[data-auto-meter]')) event.target.dataset.manual = '1'; });
@@ -605,9 +605,9 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     });
     update();
 })();
-</script>
 
-<script>
+
+
 (() => {
     const form = document.getElementById('globalVariantSaleForm');
     if (!form) return;
@@ -624,9 +624,9 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     form.addEventListener('change', update);
     update();
 })();
-</script>
 
-<script>
+
+
 (() => {
     const rows = document.getElementById('globalVariantOptionRows');
     if (!rows) return;
@@ -690,12 +690,13 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     });
     addRow();
 })();
-</script>
-<script>
+
+
 (() => {
-    const globalProduct = <?= json_encode($global, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const globalProduct = context.product;
     document.querySelectorAll('.global-product-modal').forEach(modal => {
         document.body.append(modal);
+        if (globalProduct && ['globalPricesModal', 'globalProvisionModal', 'globalVariantSaleModal'].includes(modal.id)) modal.querySelector('.modal-title-custom').textContent += ' / ' + globalProduct.name;
         const form = modal.querySelector('form'), submit = form.querySelector('[type="submit"]');
         const submitLabel = submit.textContent;
         const recipes = [...form.querySelectorAll('[data-provide-recipes]')].map(list => ({ list, html: list.innerHTML }));
@@ -714,7 +715,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                 const editing = event.relatedTarget?.dataset.globalProductMode === 'edit' && globalProduct;
                 form.elements.global_id.value = editing ? globalProduct.id : 0;
                 form.elements.name.value = editing ? globalProduct.name : '';
-                form.elements.category.value = editing ? globalProduct.category : <?= json_encode($data['category'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                form.elements.category.value = editing ? globalProduct.category : context.category;
                 form.elements.unit_type.value = editing ? globalProduct.unit_type : 'PCS';
                 form.elements.track_stock.value = editing ? String(globalProduct.track_stock ?? 1) : '1';
                 document.getElementById('globalProductDataModalTitle').textContent = editing ? 'Edit Produk Global' : 'Tambah Produk Global';
@@ -731,8 +732,58 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
             form.dataset.busy = '1'; submit.disabled = true;
         });
     });
-    <?php if ($creating && $data['ready'] && $data['tab'] === 'prices'): ?>
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('globalProductDataModal')).show();
-    <?php endif; ?>
+    if (context.creating && context.ready && context.tab === 'prices') bootstrap.Modal.getOrCreateInstance(document.getElementById('globalProductDataModal')).show();
+})();
+
+
+}
+initializeGlobalProductModals();
+</script>
+<?php if ($data['tab'] === 'prices'): ?>
+<script>
+(() => {
+    let loadedId = Number(JSON.parse(document.getElementById('globalProductModalContext').textContent).product?.id || 0);
+    let request = null;
+    const feedback = document.getElementById('globalProductModalFeedback');
+    document.querySelectorAll('[data-global-product][data-global-modal]').forEach(button => button.addEventListener('click', async () => {
+        request?.abort();
+        const current = new AbortController(); request = current;
+        const id = Number(button.dataset.globalProduct), label = button.textContent;
+        button.disabled = true; button.textContent = 'Memuat...';
+        feedback.hidden = false; feedback.className = 'small text-muted'; feedback.textContent = 'Memuat data produk...'; feedback.setAttribute('role', 'status');
+        try {
+            if (loadedId !== id) {
+                const url = new URL(<?= json_encode($path, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, location.origin);
+                url.search = new URLSearchParams({
+                    tab: 'prices', global_id: String(id), global_category: <?= json_encode($data['category'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+                    store_id: <?= json_encode((string)$data['store']) ?>, modal_only: '1'
+                });
+                const response = await fetch(url, { signal: current.signal, cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                if (request !== current) return;
+                const context = page.getElementById('globalProductModalContext');
+                if (!response.ok || !context) throw new Error(page.querySelector('.alert')?.textContent || 'Data produk belum dapat dimuat. Muat ulang halaman lalu coba lagi.');
+                const data = JSON.parse(context.textContent);
+                if (Number(data.product?.id) !== id || !page.getElementById(button.dataset.globalModal)) throw new Error('Data produk yang dimuat tidak sesuai. Muat ulang halaman.');
+                document.querySelectorAll('.global-product-modal').forEach(modal => { bootstrap.Modal.getInstance(modal)?.dispose(); modal.remove(); });
+                document.getElementById('globalProductModalContext').remove();
+                page.querySelectorAll('.global-product-modal').forEach(modal => document.body.append(document.importNode(modal, true)));
+                document.body.append(document.importNode(context, true));
+                initializeGlobalProductModals(); loadedId = id;
+            }
+            if (request !== current) return;
+            const modal = document.getElementById(button.dataset.globalModal);
+            modal.addEventListener('hidden.bs.modal', () => { if (button.isConnected) button.focus(); }, { once: true });
+            bootstrap.Modal.getOrCreateInstance(modal).show(button);
+            feedback.hidden = true;
+        } catch (error) {
+            if (request === current && error.name !== 'AbortError') { feedback.hidden = false; feedback.className = 'small text-danger'; feedback.setAttribute('role', 'alert'); feedback.textContent = error.message || 'Gagal memuat data produk. Coba lagi.'; }
+        } finally {
+            button.disabled = false; button.textContent = label;
+            if (request === current) request = null;
+        }
+    }));
 })();
 </script>
+<?php endif; ?>
+<?php endif; ?>

@@ -163,6 +163,12 @@ switch ($route) {
 
 $content = ob_get_clean();
 
+if ($route === 'global-products' && ($_GET['modal_only'] ?? '') === '1') {
+    header('Cache-Control: no-store');
+    echo $content;
+    exit;
+}
+
 if ($route === 'login') {
     echo $content;
 } else {

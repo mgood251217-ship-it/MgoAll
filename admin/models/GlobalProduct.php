@@ -106,6 +106,18 @@ class GlobalProduct {
         return $this->query('SELECT * FROM global_products ORDER BY category, name, id' . ($lock ? ' FOR UPDATE' : ''));
     }
 
+    public function catalogSummary($ids) {
+        if (!$ids) return [];
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        return $this->query("SELECT g.id, COALESCE(v.variants, 0) AS variants,
+                COALESCE(p.products, 0) AS products, COALESCE(p.stores, 0) AS stores
+            FROM global_products g
+            LEFT JOIN (SELECT global_product_id, COUNT(*) AS variants FROM global_product_variants GROUP BY global_product_id) v ON v.global_product_id = g.id
+            LEFT JOIN (SELECT global_product_id, COUNT(*) AS products, COUNT(DISTINCT store_id) AS stores FROM products
+                WHERE global_product_id IS NOT NULL GROUP BY global_product_id) p ON p.global_product_id = g.id
+            WHERE g.id IN ($marks)", $ids);
+    }
+
     public function variants($product = 0, $lock = false) {
         return $this->query('SELECT * FROM global_product_variants WHERE (? = 0 OR global_product_id = ?) ORDER BY id' . ($lock ? ' FOR UPDATE' : ''), [$product, $product]);
     }
