@@ -145,17 +145,20 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     </div>
                     </fieldset>
                     <fieldset id="globalExistingVariants">
+                    <p class="small mb-3">Produk terhubung: <?= (int)$data['linkedSummary']['products'] ?> produk / <?= (int)$data['linkedSummary']['stores'] ?> cabang.</p>
                     <?php if ($data['variants']): ?>
                     <div class="table-scroll mb-3"><table class="table-modern">
-                        <thead><tr><th><input type="checkbox" id="globalProvideAll" class="form-check-input" aria-label="Pilih semua varian" checked></th><th>Varian</th><th>Harga jual varian baru</th><th>Nama meteran</th></tr></thead>
+                        <thead><tr><th><input type="checkbox" id="globalProvideAll" class="form-check-input" aria-label="Pilih semua varian" checked></th><th>Varian</th><th>Terhubung</th><th>Harga jual varian baru</th><th>Nama meteran</th></tr></thead>
                         <tbody><?php foreach ($data['variants'] as $variant): ?>
                             <?php
                             $variantId = (int)$variant['id'];
+                            $provisionSales = $data['variantSales'][$variantId] ?? null;
                             $recipe = $data['provisionRecipes'][$variantId] ?? [['name' => GlobalProductController::text($global['name'] . ' ' . GlobalProductController::label($variant['options_json'])), 'quantity' => 1]];
                             ?>
                             <tr data-provide-variant="<?= $variantId ?>">
                                 <td class="product-selection-cell"><label class="product-selection-hit"><input type="checkbox" class="form-check-input" name="provide_variant_ids[]" value="<?= $variantId ?>" aria-label="Tambahkan <?= $escape(GlobalProductController::label($variant['options_json'])) ?>" checked></label></td>
                                 <td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
+                                <td><?= $provisionSales ? (int)$provisionSales['variant_count'] . ' varian / ' . (int)$provisionSales['store_count'] . ' cabang' : 'Belum terhubung' ?></td>
                                 <td><input type="number" name="provide_variant_prices[<?= $variantId ?>]" class="form-control" min="0.01" max="9999999999999.99" step="0.01" required aria-label="Harga jual <?= $escape(GlobalProductController::label($variant['options_json'])) ?>"></td>
                                 <td><details><summary>Atur nama meteran</summary>
                                     <div data-provide-recipes class="d-flex flex-column gap-2 mt-2">
