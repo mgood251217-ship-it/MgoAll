@@ -40,9 +40,11 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         </tr></thead>
         <tbody><?php foreach ($rows as $row): ?>
             <tr class="stock-row-in">
-                <td rowspan="2" class="stock-no"><?= ++$rowNumber ?></td>
+                <td rowspan="2" class="stock-no"><span class="stock-selection-number"><?= ++$rowNumber ?>
+                    <?php if ($permissions['migrate_global_stock']): ?><input type="checkbox" class="stock-selection" data-stock-selection="<?= (int)$row['id'] ?>" aria-label="<?= $escape('Pilih ' . globalStockItemLabel($row) . ' (#' . (int)$row['id'] . ')') ?>"><?php endif; ?></span></td>
                 <th rowspan="2" scope="row" class="stock-item"><strong><?= $escape($row['name']) ?></strong><small><?= $escape($row['variant'] !== '' ? $row['variant'] . ' / ' . $row['unit_type'] : $row['unit_type']) ?></small>
                     <div class="stock-item-actions">
+                        <?php if ($permissions['migrate_global_stock']): ?><button type="button" class="stock-text-action" data-bs-toggle="modal" data-bs-target="#stockMigrationModal" data-source="<?= (int)$row['id'] ?>">Migrasi</button><?php endif; ?>
                         <?php if ($permissions['edit_global_stock']): ?><button type="button" class="stock-text-action" data-bs-toggle="modal" data-bs-target="#stockItemModal" data-stock="<?= $escape(json_encode(['id' => $row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'price' => $row['price'], 'category_id' => $row['global_stock_category_id']])) ?>">Edit</button><?php endif; ?>
                         <?php if ($permissions['delete_global_stock']): ?><button type="button" class="stock-text-action stock-delete-action" data-bs-toggle="modal" data-bs-target="#stockDeleteModal" data-action="delete_global_stock" data-id="<?= (int)$row['id'] ?>" data-label="<?= $escape($row['name']) ?>">Hapus</button><?php endif; ?>
                     </div>
@@ -102,6 +104,11 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
     <?php if (!$data['rows']): ?>
         <div class="table-container stock-empty">Tidak ada <?= $isStock ? 'barang stok' : 'riwayat pengiriman' ?> yang sesuai dengan filter.</div>
     <?php elseif ($isStock): ?>
+        <?php if ($permissions['migrate_global_stock'] && $data['rows']): ?><div class="stock-bulk-actions">
+            <label><input type="checkbox" id="stockSelectAll" class="stock-selection"> Pilih semua yang ditampilkan</label>
+            <span id="stockSelectedCount">0 barang dipilih</span>
+            <button type="button" class="btn-secondary-custom" id="stockMigrateSelected" data-bs-toggle="modal" data-bs-target="#stockMigrationModal" disabled>Migrasi Terpilih</button>
+        </div><?php endif; ?>
         <p class="stock-legend"><span class="stock-in">M: masuk</span><span class="stock-out">K: keluar</span><span>Jumlah harian sudah termasuk pengiriman antar cabang.</span></p>
         <?php foreach ($data['groups'] as $id => $group): $firstNumber = $number; $number += count($group['rows']); ?>
             <section class="table-container stock-category-report" aria-labelledby="stock-category-<?= (int)$id ?>">
@@ -143,6 +150,25 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Impor</button></div>
     </form></div>
 </div>
+<?php endif; ?>
+<?php if ($permissions['migrate_global_stock'] && $data['migrationStocks']): ?>
+<div class="modal fade" id="stockMigrationModal" tabindex="-1" aria-labelledby="stockMigrationTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><form class="modal-content modal-content-custom" method="post" action="<?= $escape($catalogAction . 'migrate_global_stock') ?>" id="stockMigrationForm">
+        <?php $catalogInputs(); ?><input type="hidden" name="source_count" value="0"><div id="stockMigrationSourceInputs"></div>
+        <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMigrationTitle">Migrasi Barang Stok</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+        <div class="modal-body modal-body-custom">
+            <p>Toko: <strong><?= $escape($data['storeName']) ?></strong></p>
+            <p>Seluruh stok dan riwayat semua tanggal digabung ke tujuan. Barang sumber dihapus setelah berhasil. Nama, varian, kategori, dan harga tujuan tetap.</p>
+            <?php if (!$data['migrationReady']): ?><div class="alert alert-warning">Migrasi belum siap. Jalankan <code>center/utils/global_stock_migration.sql</code> sekali pada database.</div><?php endif; ?>
+            <label class="form-label-custom">Barang Sumber</label><ul id="stockMigrationSources" class="stock-migration-sources"></ul>
+            <div id="stockMigrationError" class="alert alert-danger" role="alert" hidden></div>
+            <label for="stockMigrationTarget" class="form-label-custom">Gabungkan ke Barang</label><select id="stockMigrationTarget" name="target_id" class="form-control-custom" required></select>
+            <p id="stockMigrationPreview" class="stock-migration-preview" aria-live="polite"></p>
+        </div>
+        <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom" id="stockMigrationSubmit" disabled>Gabungkan dan Hapus Sumber</button></div>
+    </form></div>
+</div>
+<script type="application/json" id="stockMigrationData"><?= json_encode($data['migrationStocks'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
 <?php endif; ?>
 <div class="modal fade" id="stockItemModal" tabindex="-1" aria-labelledby="stockItemTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -218,7 +244,71 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         document.getElementById('stockDeleteTitle').textContent = category ? 'Hapus Kategori' : 'Hapus Barang';
         document.getElementById('stockDeleteMessage').textContent = category ? 'Hapus kategori "' + button.dataset.label + '" beserta seluruh barang di dalamnya?' : 'Hapus barang "' + button.dataset.label + '"?';
     });
-    for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, #stockImportForm, .stock-category-form')) {
+    const migrationModal = document.getElementById('stockMigrationModal');
+    if (migrationModal) {
+        const catalog = JSON.parse(document.getElementById('stockMigrationData').textContent);
+        const byId = new Map(catalog.map(item => [String(item.id), item]));
+        const selected = new Set();
+        const boxes = Array.from(document.querySelectorAll('[data-stock-selection]'));
+        const visibleIds = [...new Set(boxes.map(box => box.dataset.stockSelection))];
+        const all = document.getElementById('stockSelectAll');
+        const bulk = document.getElementById('stockMigrateSelected');
+        const count = document.getElementById('stockSelectedCount');
+        const target = document.getElementById('stockMigrationTarget');
+        const submit = document.getElementById('stockMigrationSubmit');
+        const error = document.getElementById('stockMigrationError');
+        const form = document.getElementById('stockMigrationForm');
+        const quantity = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 });
+        const label = item => item.name + (item.variant ? ' (' + item.variant + ')' : '') + ' / ' + item.unit_type;
+        const key = item => [item.name, item.variant, item.unit_type].map(value => value.trim().replace(/\s+/g, ' ').toUpperCase()).join('|');
+        let sources = [];
+        const syncSelection = () => {
+            boxes.forEach(box => { box.checked = selected.has(box.dataset.stockSelection); });
+            if (count) count.textContent = selected.size + ' barang dipilih';
+            if (bulk) bulk.disabled = selected.size === 0;
+            if (all) { all.checked = visibleIds.length > 0 && selected.size === visibleIds.length; all.indeterminate = selected.size > 0 && selected.size < visibleIds.length; }
+        };
+        boxes.forEach(box => box.addEventListener('change', () => {
+            if (box.checked) selected.add(box.dataset.stockSelection); else selected.delete(box.dataset.stockSelection);
+            syncSelection();
+        }));
+        all?.addEventListener('change', () => { selected.clear(); if (all.checked) visibleIds.forEach(id => selected.add(id)); syncSelection(); });
+        const preview = () => {
+            const destination = byId.get(target.value);
+            submit.disabled = !<?= $data['migrationReady'] ? 'true' : 'false' ?> || !destination || !sources.length || !error.hidden;
+            const total = sources.reduce((sum, item) => sum + Number(item.stock), 0);
+            document.getElementById('stockMigrationPreview').textContent = destination
+                ? 'Stok tercatat: sumber ' + quantity.format(total) + ' + tujuan ' + quantity.format(destination.stock) + ' = ' + quantity.format(total + Number(destination.stock)) + ' ' + destination.unit_type + '. Saldo bulanan dihitung ulang dari riwayat.'
+                : '';
+        };
+        target.addEventListener('change', preview);
+        migrationModal.addEventListener('show.bs.modal', event => {
+            const ids = event.relatedTarget?.dataset.source ? [event.relatedTarget.dataset.source] : [...selected];
+            sources = ids.map(id => byId.get(id)).filter(Boolean);
+            document.getElementById('stockMigrationSources').replaceChildren(...sources.map(item => {
+                const row = document.createElement('li'); row.textContent = label(item) + ' (#' + item.id + '), stok ' + quantity.format(item.stock); return row;
+            }));
+            document.getElementById('stockMigrationSourceInputs').replaceChildren(...sources.map(item => {
+                const input = document.createElement('input'); input.type = 'hidden'; input.name = 'source_ids[]'; input.value = item.id; return input;
+            }));
+            form.elements.source_count.value = sources.length;
+            const units = new Set(sources.map(item => item.unit_type));
+            error.hidden = sources.length > 0 && sources.length <= 200 && units.size === 1;
+            error.textContent = units.size > 1 ? 'Pilih barang sumber dengan satuan yang sama.' : 'Pilih 1 sampai 200 barang sumber.';
+            target.replaceChildren(new Option('Pilih barang tujuan', ''));
+            const available = catalog.filter(item => !ids.includes(String(item.id)) && item.unit_type === sources[0]?.unit_type);
+            const groups = new Map();
+            for (const item of available) {
+                if (!groups.has(item.category)) { const group = document.createElement('optgroup'); group.label = item.category; groups.set(item.category, group); target.add(group); }
+                groups.get(item.category).append(new Option(label(item) + ' (#' + item.id + '), stok ' + quantity.format(item.stock), item.id));
+            }
+            if (!available.length && error.hidden) { error.hidden = false; error.textContent = 'Belum ada barang tujuan lain dengan satuan yang sama di toko ini.'; }
+            const match = sources.length && sources.every(item => key(item) === key(sources[0])) ? available.filter(item => key(item) === key(sources[0])).sort((a, b) => a.id - b.id)[0] : null;
+            if (match) target.value = match.id;
+            preview();
+        });
+    }
+    for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, #stockImportForm, #stockMigrationForm, .stock-category-form')) {
         form.addEventListener('submit', () => { for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = true; });
     }
 })();

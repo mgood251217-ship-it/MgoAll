@@ -309,7 +309,7 @@ class GlobalStockController {
         $running_initial = $previous ? globalStockReadUnits($previous['final_stock']) : null;
         foreach ($months as $month) {
             if ($running_initial !== null) {
-                $m_initial = $running_initial;
+                $m_initial = globalStockSum($running_initial, globalStockReadUnits($month['opening_adjustment']));
                 if (!$this->globalStockModel->updateMonthlyInitial($month['id'], globalStockDecimal($m_initial))) return false;
             } else {
                 $m_initial = globalStockReadUnits($month['initial_stock']);

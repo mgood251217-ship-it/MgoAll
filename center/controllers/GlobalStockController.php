@@ -50,9 +50,10 @@ class CenterGlobalStockController {
         $categories = $store ? $model->getCategories($store) : [];
         $categoryNames = array_column($categories, 'name', 'id');
         if ($category && !isset($categoryNames[$category])) throw new InvalidArgumentException('Kategori tidak tersedia di toko ini.');
-        $rows = [];
+        $rows = []; $migrationStocks = [];
         if ($store && $tab === 'stok') {
             $report = (new GlobalStockReportController($this->db))->getData($store, $month, $categories);
+            $migrationStocks = $report['stock_rows'];
             foreach ($report['stock_rows'] as $row) {
                 $categoryId = (int)$row['global_stock_category_id'];
                 if (!isset($categoryNames[$categoryId]) || ($category && $categoryId !== $category)) continue;
@@ -80,14 +81,19 @@ class CenterGlobalStockController {
         foreach ($stores as $item) if ((int)$item['store_id'] === $store) $storeName = $item['name'];
         $access = new AdministratorAccessController($this->db);
         $permissions = [];
-        foreach (['add_global_stock', 'edit_global_stock', 'delete_global_stock', 'add_global_stock_category', 'edit_global_stock_category', 'delete_global_stock_category', 'import_global_stock', 'export_global_stock'] as $action) {
+        foreach (['add_global_stock', 'edit_global_stock', 'delete_global_stock', 'add_global_stock_category', 'edit_global_stock_category', 'delete_global_stock_category', 'import_global_stock', 'export_global_stock', 'migrate_global_stock'] as $action) {
             $permissions[$action] = true;
             foreach ($access->requiredFor($action, []) as $permission) if (!$access->can($permission)) $permissions[$action] = false;
         }
-        return compact('permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
+        $migrationStocks = $permissions['migrate_global_stock'] ? array_map(function ($row) {
+            return ['id' => (int)$row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'],
+                'category' => $row['category_name'], 'stock' => globalStockNumber(globalStockReadUnits($row['current_stock']))];
+        }, $migrationStocks) : [];
+        $migrationReady = $permissions['migrate_global_stock'] && $model->hasOpeningAdjustments();
+        return compact('migrationReady', 'migrationStocks', 'permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
     }
 
-    private function catalogStore($action, $input, $write = true) {
+    public function catalogStore($action, $input, $write = true) {
         if ($write && (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_string($input['csrf'] ?? null)
             || empty($_SESSION['global_stock_csrf']) || !hash_equals($_SESSION['global_stock_csrf'], $input['csrf']))) {
             throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
@@ -288,7 +294,10 @@ class CenterGlobalStockController {
                 echo $csv;
                 exit;
             }
-            $_SESSION['global_stock_success'] = $action === 'import_global_stock' ? $this->importCsv($input, $_FILES['csv_file'] ?? null) : $this->saveCatalog($action, $input);
+            if ($action === 'migrate_global_stock') {
+                require_once __DIR__ . '/GlobalStockMigrationController.php';
+                $_SESSION['global_stock_success'] = (new CenterGlobalStockMigrationController($this->db))->migrate($input);
+            } else $_SESSION['global_stock_success'] = $action === 'import_global_stock' ? $this->importCsv($input, $_FILES['csv_file'] ?? null) : $this->saveCatalog($action, $input);
         }
         catch (Throwable $e) {
             error_log('Center global stock catalog: ' . $e->getMessage());
