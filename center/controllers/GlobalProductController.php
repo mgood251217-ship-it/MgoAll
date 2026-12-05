@@ -279,6 +279,45 @@ class GlobalProductController {
         return $variants;
     }
 
+    private function editVariant($globalId) {
+        $id = filter_var($_POST['edit_variant_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $variants = array_column($this->model->variants($globalId, true), null, 'id');
+        if (!$id || !isset($variants[$id])) throw new InvalidArgumentException('Pilih varian yang sesuai dengan produk global.');
+        $scope = $_POST['variant_save_scope'] ?? 'global';
+        if (!in_array($scope, ['global', 'linked'], true)) throw new InvalidArgumentException('Pilihan penerapan varian tidak valid.');
+        $options = ProductVariantController::options($_POST['variant_option_names'] ?? [], $_POST['variant_option_values'] ?? []);
+        $options = ProductVariantController::options(array_map([self::class, 'text'], array_keys($options)), array_map([self::class, 'text'], array_values($options)));
+        $old = json_decode(self::variantKey($variants[$id]['options_json']), true, 512, JSON_THROW_ON_ERROR);
+        $json = json_encode($options, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $key = self::variantKey($json); $normalized = json_decode($key, true, 512, JSON_THROW_ON_ERROR);
+        if (array_keys($old) !== array_keys($normalized)) throw new InvalidArgumentException('Jenis pilihan varian tetap. Ubah nilai pilihan yang tersedia.');
+        foreach ($variants as $variant) if ((int)$variant['id'] !== $id && self::variantKey($variant['options_json']) === $key) throw new InvalidArgumentException('Kombinasi varian global sudah ada.');
+        $linked = $scope === 'linked' ? $this->model->linkedVariantOptions($globalId, $id) : [];
+        $prepared = []; $products = [];
+        foreach ($linked as $row) {
+            $productKey = $row['store_id'] . ':' . $row['product_id'];
+            $products[$productKey] ??= $this->model->localVariants($row['store_id'], $row['product_id'], true);
+            $localOptions = json_decode($row['options_json'], true, 512, JSON_THROW_ON_ERROR);
+            $localKeys = array_map([self::class, 'text'], array_keys($localOptions)); sort($localKeys);
+            if ($localKeys !== array_keys($normalized)) throw new InvalidArgumentException('Jenis pilihan varian pada cabang #' . $row['store_id'] . ' berbeda. Perubahan dibatalkan.');
+            foreach ($products[$productKey] as $other) {
+                if ((int)$other['id'] !== (int)$row['id'] && (self::variantKey($other['options_json']) === $key || (int)$other['global_variant_id'] === $id)) throw new InvalidArgumentException('Kombinasi varian sudah ada pada cabang #' . $row['store_id'] . '. Perubahan dibatalkan.');
+            }
+            $values = [];
+            foreach ($localOptions as $name => $value) $values[$name] = $normalized[self::text($name)];
+            $prepared[] = ['row' => $row, 'options' => $values];
+        }
+        $this->model->updateVariantOptions($globalId, $id, $json, hash('sha256', $key));
+        foreach ($prepared as $item) {
+            $row = $item['row'];
+            $this->model->updateLocalVariantOptions($row['store_id'], $row['product_id'], $row['id'], $id, $item['options']);
+        }
+        $stores = $scope === 'linked' ? array_column($linked, 'store_id') : array_column($this->model->linkedStores($globalId), 'store_id');
+        $message = 'Pilihan varian global diperbarui.';
+        if ($scope === 'linked') $message .= ' ' . count($linked) . ' varian di ' . count(array_unique($stores)) . ' cabang ikut diperbarui.';
+        return ['stores' => $stores, 'message' => $message];
+    }
+
     private function provideToAll($global, $stores, $input) {
         if (self::text($global['category']) === '') throw new InvalidArgumentException('Isi kategori produk global sebelum menambahkan ke cabang.');
         $global['unit_type'] = self::unit($global['unit_type']);
@@ -406,13 +445,17 @@ class GlobalProductController {
             if (!is_string($_POST['csrf'] ?? null) || empty($_SESSION['global_product_csrf'])
                 || !hash_equals($_SESSION['global_product_csrf'], $_POST['csrf'])) throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
             if (!$this->model->isAvailable()) throw new InvalidArgumentException('Jalankan SQL global_products.sql terlebih dahulu.');
-            if (!in_array($command, ['save', 'prices', 'failure_prices', 'variant_sale_prices', 'add_variant', 'import_product', 'link', 'match', 'provide_all'], true)) throw new InvalidArgumentException('Aksi tidak valid.');
+            if (!in_array($command, ['save', 'prices', 'failure_prices', 'variant_sale_prices', 'add_variant', 'edit_variant', 'import_product', 'link', 'match', 'provide_all'], true)) throw new InvalidArgumentException('Aksi tidak valid.');
             $this->db->begin_transaction();
             $transaction = true;
-            $provisionStores = $command === 'provide_all' || ($command === 'add_variant' && ($_POST['add_to_stores'] ?? '') === '1') ? $this->model->stores(true) : [];
+            $provisionStores = in_array($command, ['provide_all', 'edit_variant'], true) || ($command === 'add_variant' && ($_POST['add_to_stores'] ?? '') === '1') ? $this->model->stores(true) : [];
             $globals = array_column($this->model->all($command === 'import_product'), null, 'id');
             if ($globalId && !isset($globals[$globalId])) throw new InvalidArgumentException('Produk global tidak ditemukan.');
-            if ($command === 'provide_all') {
+            if ($command === 'edit_variant') {
+                if (!$globalId) throw new InvalidArgumentException('Pilih produk global terlebih dahulu.');
+                $result = $this->editVariant($globalId);
+                $cacheStores = $result['stores']; $message = $result['message'];
+            } elseif ($command === 'provide_all') {
                 if (!$globalId) throw new InvalidArgumentException('Pilih produk global terlebih dahulu.');
                 $result = $this->provideToAll($globals[$globalId], $provisionStores, $_POST);
                 $cacheStores = $result['stores']; $message = $result['message'];
@@ -565,7 +608,7 @@ class GlobalProductController {
             }
             if (!$provided) {
                 if (in_array($command, ['save', 'prices', 'failure_prices', 'add_variant', 'import_product'], true)) $cacheStores = array_column($this->model->linkedStores($globalId), 'store_id');
-                elseif (!in_array($command, ['match', 'variant_sale_prices', 'provide_all'], true)) $cacheStores = [$store];
+                elseif (!in_array($command, ['match', 'variant_sale_prices', 'provide_all', 'edit_variant'], true)) $cacheStores = [$store];
             }
             $this->db->commit();
             $transaction = false;
@@ -581,6 +624,7 @@ class GlobalProductController {
                 $modules = $command === 'variant_sale_prices' ? ['products', 'product_variants', 'product_price_tiers', 'orders'] : ['products', 'failures'];
                 if ($command === 'import_product') $modules = ['products', 'product_variants', 'failures', 'orders'];
                 if ($command === 'provide_all' || $provided) $modules = ['products', 'categories', 'product_variants', 'production_components', 'failures', 'orders'];
+                if ($command === 'edit_variant') $modules = ['products', 'product_variants', 'failures', 'orders'];
                 if ($command === 'save' && ($scope ?? '') === 'linked') {
                     $modules[] = 'orders';
                     if (in_array('category', $fields, true)) $modules[] = 'categories';

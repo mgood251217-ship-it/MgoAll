@@ -106,8 +106,25 @@ class GlobalProduct {
         return $this->query('SELECT * FROM global_products ORDER BY category, name, id' . ($lock ? ' FOR UPDATE' : ''));
     }
 
-    public function variants($product = 0) {
-        return $this->query('SELECT * FROM global_product_variants WHERE (? = 0 OR global_product_id = ?) ORDER BY id', [$product, $product]);
+    public function variants($product = 0, $lock = false) {
+        return $this->query('SELECT * FROM global_product_variants WHERE (? = 0 OR global_product_id = ?) ORDER BY id' . ($lock ? ' FOR UPDATE' : ''), [$product, $product]);
+    }
+
+    public function updateVariantOptions($product, $variant, $json, $key) {
+        $this->query('UPDATE global_product_variants SET options_json = ?, combination_key = ? WHERE id = ? AND global_product_id = ?', [$json, $key, $variant, $product]);
+    }
+
+    public function linkedVariantOptions($product, $variant) {
+        return $this->query('SELECT v.id, v.store_id, v.product_id, v.options_json FROM product_variants v
+            JOIN products p ON p.product_id = v.product_id AND p.store_id = v.store_id
+            WHERE p.global_product_id = ? AND v.global_variant_id = ? ORDER BY v.store_id, v.product_id, v.id FOR UPDATE', [$product, $variant]);
+    }
+
+    public function updateLocalVariantOptions($store, $product, $variant, $global, $options) {
+        $json = json_encode($options, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $key = json_encode(array_values($options), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->query('UPDATE product_variants SET options_json = ?, combination_key = SHA2(LOWER(?), 256)
+            WHERE id = ? AND store_id = ? AND product_id = ? AND global_variant_id = ?', [$json, $key, $variant, $store, $product, $global]);
     }
 
     public function stores($lock = false) {

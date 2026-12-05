@@ -83,7 +83,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     <?php if ($data['tab'] === 'prices'): ?>
         <?php if ($global): ?>
             <details class="filter-card">
-                <summary>Tambah Produk / Varian</summary>
+                <summary>Kelola Produk / Varian</summary>
                 <p class="mt-3">Produk yang belum ada dibuat dengan stok awal 0. Produk dan varian lama yang cocok dihubungkan; harga serta stoknya tetap.</p>
                 <form method="post" action="<?= $escape($action) ?>" id="globalProvisionForm">
                     <?php $hidden(); ?>
@@ -91,8 +91,22 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     <div class="d-flex flex-wrap gap-3 mb-3">
                         <label><input type="radio" name="provide_mode" value="existing" checked> Produk / varian yang sudah ada</label>
                         <label><input type="radio" name="provide_mode" value="new"> Varian baru</label>
+                        <?php if ($data['variants']): ?><label><input type="radio" name="provide_mode" value="edit"> Edit varian</label><?php endif; ?>
                     </div>
                     <fieldset id="globalNewVariant" hidden disabled>
+                        <fieldset id="globalEditVariant" class="mb-3" hidden disabled>
+                            <div class="form-group mb-3"><label for="globalEditVariantId">Varian yang diubah</label>
+                                <select id="globalEditVariantId" name="edit_variant_id" class="form-control">
+                                    <option value="">Pilih varian</option>
+                                    <?php foreach ($data['variants'] as $variant): ?>
+                                    <?php $sales = $data['variantSales'][$variant['id']] ?? null; ?>
+                                    <option value="<?= (int)$variant['id'] ?>"><?= $escape(GlobalProductController::label($variant['options_json'])) ?> — <?= $sales ? (int)$sales['store_count'] . ' cabang terhubung' : 'Belum terhubung' ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <label class="d-block mb-2"><input type="radio" name="variant_save_scope" value="global" checked> Ubah varian global saja</label>
+                            <label class="d-block"><input type="radio" name="variant_save_scope" value="linked"> Ubah juga varian cabang yang terhubung</label>
+                        </fieldset>
                     <?php if ($data['variantChoices']): ?>
                         <p class="small mt-3">Pilihan yang sudah digunakan (sebagai panduan):</p>
                         <dl class="mb-3" style="display:grid;grid-template-columns:minmax(90px,max-content) minmax(0,1fr);gap:6px 12px;font-size:.875rem">
@@ -112,6 +126,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                             <?php foreach (array_keys($data['variantChoices']) as $optionName): ?><option value="<?= $escape($optionName) ?>"><?php endforeach; ?>
                         </datalist>
                         <script type="application/json" id="globalVariantChoices"><?= json_encode($data['variantChoices'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+                        <script type="application/json" id="globalEditableVariants"><?= json_encode(array_column($data['variants'], 'options_json', 'id'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
                         <template id="globalVariantOptionTemplate">
                             <div class="filter-form" data-variant-option-row>
                                 <div class="form-group" style="flex:1"><label>Nama pilihan</label><input name="variant_option_names[]" class="form-control" list="globalVariantOptionNames" maxlength="120" placeholder="Pilih atau ketik nama" style="text-transform:uppercase"></div>
@@ -120,6 +135,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                             </div>
                         </template>
 
+                        <fieldset id="globalNewVariantBranch">
                         <label class="d-block my-3"><input type="checkbox" name="add_to_stores" value="1" checked> Tambahkan juga ke semua cabang yang belum terhubung</label>
                         <fieldset id="globalNewVariantPrice">
                             <div class="form-group mb-3"><label for="globalNewVariantSalePrice">Harga jual varian baru</label><input id="globalNewVariantSalePrice" type="number" name="provide_new_price" class="form-control" min="0.01" max="9999999999999.99" step="0.01" required></div>
@@ -134,6 +150,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                                 </div>
                                 <button type="button" class="btn btn-sm btn-secondary mb-3" data-add-recipe>Tambah Nama Meteran</button>
                             </div>
+                        </fieldset>
                         </fieldset>
                     </fieldset>
 
@@ -157,7 +174,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                             ?>
                             <tr data-provide-variant="<?= $variantId ?>">
                                 <td class="product-selection-cell"><label class="product-selection-hit"><input type="checkbox" class="form-check-input" name="provide_variant_ids[]" value="<?= $variantId ?>" aria-label="Tambahkan <?= $escape(GlobalProductController::label($variant['options_json'])) ?>" checked></label></td>
-                                <td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
+                                <td><div class="d-flex flex-wrap align-items-center gap-2"><span><?= $escape(GlobalProductController::label($variant['options_json'])) ?></span><button type="button" class="btn btn-sm btn-secondary" data-edit-global-variant="<?= $variantId ?>">Edit</button></div></td>
                                 <td><?= $provisionSales ? (int)$provisionSales['variant_count'] . ' varian / ' . (int)$provisionSales['store_count'] . ' cabang' : 'Belum terhubung' ?></td>
                                 <td><input type="number" name="provide_variant_prices[<?= $variantId ?>]" class="form-control" min="0.01" max="9999999999999.99" step="0.01" required aria-label="Harga jual <?= $escape(GlobalProductController::label($variant['options_json'])) ?>"></td>
                                 <td><details><summary>Atur nama meteran</summary>
@@ -473,26 +490,43 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     const creating = document.getElementById('globalNewVariant');
     const newPrice = document.getElementById('globalNewVariantPrice');
     const productPrice = document.getElementById('globalProvideProductPrice');
+    const editing = document.getElementById('globalEditVariant');
+    const editSelect = document.getElementById('globalEditVariantId');
+    const newBranch = document.getElementById('globalNewVariantBranch');
+    const variants = JSON.parse(document.getElementById('globalEditableVariants').textContent);
     function update() {
         const isNew = form.elements.provide_mode.value === 'new';
-        const toStores = !isNew || form.elements.add_to_stores.checked;
-        form.elements.command.value = isNew ? 'add_variant' : 'provide_all';
-        existing.hidden = isNew; existing.disabled = isNew;
-        creating.hidden = !isNew; creating.disabled = !isNew;
+        const isEdit = form.elements.provide_mode.value === 'edit';
+        const toStores = !isEdit && (!isNew || form.elements.add_to_stores.checked);
+        form.elements.command.value = isEdit ? 'edit_variant' : isNew ? 'add_variant' : 'provide_all';
+        existing.hidden = isNew || isEdit; existing.disabled = isNew || isEdit;
+        creating.hidden = !isNew && !isEdit; creating.disabled = !isNew && !isEdit;
+        editing.hidden = !isEdit; editing.disabled = !isEdit;
+        newBranch.hidden = isEdit; newBranch.disabled = isEdit;
+        creating.querySelectorAll('[name="variant_option_names[]"]').forEach(input => { input.readOnly = isEdit; });
+        creating.querySelectorAll('[data-remove-option],#addGlobalVariantOption').forEach(button => { button.hidden = isEdit; });
         newPrice.hidden = !toStores; newPrice.disabled = !toStores;
         productPrice.hidden = !toStores || isNew || rows.length > 0; productPrice.disabled = !toStores;
         if ((isNew || rows.length > 0) && !form.elements.provide_price.value) form.elements.provide_price.value = '0';
         const checked = rows.filter(row => row.querySelector('[name="provide_variant_ids[]"]').checked);
         rows.forEach(row => {
             const selected = row.querySelector('[name="provide_variant_ids[]"]').checked;
-            row.querySelectorAll('input:not([type="checkbox"]),button').forEach(input => { input.disabled = !selected; });
+            row.querySelectorAll('input:not([type="checkbox"]),button:not([data-edit-global-variant])').forEach(input => { input.disabled = !selected; });
         });
         if (all) { all.checked = checked.length === rows.length; all.indeterminate = checked.length > 0 && checked.length < rows.length; }
-        submit.disabled = isNew ? form.dataset.variantReady !== '1' : rows.length > 0 && checked.length === 0;
-        submit.textContent = isNew ? (toStores ? 'Tambah Varian ke Global dan Semua Cabang' : 'Tambah Varian Global') : 'Tambahkan ke Semua Cabang';
+        submit.disabled = isEdit ? !editSelect.value || form.dataset.variantReady !== '1' : isNew ? form.dataset.variantReady !== '1' : rows.length > 0 && checked.length === 0;
+        submit.textContent = isEdit ? 'Simpan Perubahan Varian' : isNew ? (toStores ? 'Tambah Varian ke Global dan Semua Cabang' : 'Tambah Varian Global') : 'Tambahkan ke Semua Cabang';
     }
+    const loadVariant = () => form.dispatchEvent(new CustomEvent('load-variant-options', { detail: editSelect.value && variants[editSelect.value] ? JSON.parse(variants[editSelect.value]) : {} }));
+    editSelect.addEventListener('change', loadVariant);
     all?.addEventListener('change', () => { rows.forEach(row => { row.querySelector('[name="provide_variant_ids[]"]').checked = all.checked; }); update(); });
-    form.addEventListener('change', event => { if (['checkbox', 'radio'].includes(event.target.type)) update(); });
+    form.addEventListener('change', event => {
+        if (event.target.name === 'provide_mode') {
+            if (event.target.value === 'edit') loadVariant();
+            else if (event.target.value === 'new') form.dispatchEvent(new CustomEvent('load-variant-options', { detail: {} }));
+        }
+        if (['checkbox', 'radio'].includes(event.target.type)) update();
+    });
     form.addEventListener('variant-options-change', event => {
         form.dataset.variantReady = Object.keys(event.detail).length ? '1' : '0';
         const name = form.querySelector('[data-auto-meter]');
@@ -501,6 +535,12 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     });
     form.addEventListener('input', event => { if (event.target.matches('[data-auto-meter]')) event.target.dataset.manual = '1'; });
     form.addEventListener('click', event => {
+        const edit = event.target.closest('[data-edit-global-variant]');
+        if (edit) {
+            form.querySelector('[name="provide_mode"][value="edit"]').checked = true;
+            editSelect.value = edit.dataset.editGlobalVariant; loadVariant(); update(); creating.scrollIntoView({ block: 'nearest' });
+            return;
+        }
         const remove = event.target.closest('[data-remove-recipe]');
         if (remove) { remove.closest('[data-provide-recipe]').remove(); return; }
         const add = event.target.closest('[data-add-recipe]');
@@ -573,7 +613,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         form.dispatchEvent(new CustomEvent('variant-options-change', { detail: options }));
         add.disabled = rows.children.length >= 8;
     }
-    function addRow() {
+    function addRow(name = '', value = '') {
         if (rows.children.length >= 8) return;
         const row = template.content.firstElementChild.cloneNode(true);
         const inputs = row.querySelectorAll('input');
@@ -583,6 +623,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         inputs[1].id = `globalOptionValue${id}`; labels[1].htmlFor = inputs[1].id;
         row.querySelector('datalist').id = `globalOptionValues${id}`;
         inputs[1].setAttribute('list', `globalOptionValues${id}`);
+        inputs[0].value = name; inputs[1].value = value;
         rows.append(row);
         update();
     }
@@ -598,7 +639,13 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         else row.remove();
         update();
     });
-    add.addEventListener('click', addRow);
+    add.addEventListener('click', () => addRow());
+    form.addEventListener('load-variant-options', event => {
+        rows.replaceChildren();
+        const options = Object.entries(event.detail);
+        if (options.length) options.forEach(([name, value]) => addRow(name, value));
+        else addRow();
+    });
     addRow();
 })();
 </script>
