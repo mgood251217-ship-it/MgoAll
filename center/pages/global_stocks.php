@@ -28,13 +28,18 @@ $catalogInputs = function () use ($data, $escape) {
 };
 $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = false) use ($data, $escape, $permissions) {
     $rowNumber = $firstNumber;
+    $showActions = $permissions['migrate_global_stock'] || $permissions['edit_global_stock'] || $permissions['delete_global_stock'];
 ?>
     <table class="table-modern center-global-stock-table<?= $weekly ? ' stock-week-table' : '' ?>">
-        <colgroup><col class="stock-col-no"><col class="stock-col-item"><col class="stock-col-price"><col class="stock-col-balance"><col class="stock-col-kind">
+        <colgroup><col class="stock-col-no"><col class="stock-col-name"><col class="stock-col-variant"><col class="stock-col-unit"><col class="stock-col-price">
+            <?php if ($showActions): ?><col class="stock-col-actions"><?php endif; ?>
+            <col class="stock-col-balance"><col class="stock-col-kind">
             <?php for ($day = $from; $day <= $until; $day++): ?><col><?php endfor; ?>
             <col class="stock-col-balance">
         </colgroup>
-        <thead><tr><th>No</th><th>Barang / Varian</th><th>Harga</th><th title="Stok awal bulan">Awal</th><th title="Masuk / Keluar">M/K</th>
+        <thead><tr><th>No</th><th>Nama</th><th>Varian</th><th>Satuan</th><th>Harga</th>
+            <?php if ($showActions): ?><th>Aksi</th><?php endif; ?>
+            <th title="Stok awal bulan">Awal</th><th title="Masuk / Keluar">M/K</th>
             <?php for ($day = $from; $day <= $until; $day++): $date = $data['month'] . '-' . str_pad((string)$day, 2, '0', STR_PAD_LEFT); ?><th class="stock-day <?= $date === $data['today'] ? 'is-today' : '' ?>" title="<?= $date ?>"><?= $day ?></th><?php endfor; ?>
             <th title="Stok akhir bulan">Akhir</th>
         </tr></thead>
@@ -42,14 +47,15 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             <tr class="stock-row-in">
                 <td rowspan="2" class="stock-no"><span class="stock-selection-number"><?= ++$rowNumber ?>
                     <?php if ($permissions['migrate_global_stock']): ?><input type="checkbox" class="stock-selection" data-stock-selection="<?= (int)$row['id'] ?>" aria-label="<?= $escape('Pilih ' . globalStockItemLabel($row) . ' (#' . (int)$row['id'] . ')') ?>"><?php endif; ?></span></td>
-                <th rowspan="2" scope="row" class="stock-item"><strong><?= $escape($row['name']) ?></strong><small><?= $escape($row['variant'] !== '' ? $row['variant'] . ' / ' . $row['unit_type'] : $row['unit_type']) ?></small>
-                    <div class="stock-item-actions">
-                        <?php if ($permissions['migrate_global_stock']): ?><button type="button" class="stock-text-action" data-bs-toggle="modal" data-bs-target="#stockMigrationModal" data-source="<?= (int)$row['id'] ?>">Migrasi</button><?php endif; ?>
-                        <?php if ($permissions['edit_global_stock']): ?><button type="button" class="stock-text-action" data-bs-toggle="modal" data-bs-target="#stockItemModal" data-stock="<?= $escape(json_encode(['id' => $row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'price' => $row['price'], 'category_id' => $row['global_stock_category_id']])) ?>">Edit</button><?php endif; ?>
-                        <?php if ($permissions['delete_global_stock']): ?><button type="button" class="stock-text-action stock-delete-action" data-bs-toggle="modal" data-bs-target="#stockDeleteModal" data-action="delete_global_stock" data-id="<?= (int)$row['id'] ?>" data-label="<?= $escape($row['name']) ?>">Hapus</button><?php endif; ?>
-                    </div>
-                </th>
+                <th rowspan="2" scope="row" class="stock-name"><?= $escape($row['name']) ?></th>
+                <td rowspan="2" class="stock-variant"><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td>
+                <td rowspan="2" class="stock-unit"><?= $escape($row['unit_type']) ?></td>
                 <td rowspan="2" class="stock-price"><?= format_rupiah($row['price']) ?></td>
+                <?php if ($showActions): ?><td rowspan="2" class="stock-actions"><div class="stock-item-actions">
+                    <?php if ($permissions['migrate_global_stock']): ?><button type="button" class="btn-action btn-open stock-action-button" data-bs-toggle="modal" data-bs-target="#stockMigrationModal" data-source="<?= (int)$row['id'] ?>">Migrasi</button><?php endif; ?>
+                    <?php if ($permissions['edit_global_stock']): ?><button type="button" class="btn-action btn-warning stock-action-button" data-bs-toggle="modal" data-bs-target="#stockItemModal" data-stock="<?= $escape(json_encode(['id' => $row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'price' => $row['price'], 'category_id' => $row['global_stock_category_id']])) ?>">Edit</button><?php endif; ?>
+                    <?php if ($permissions['delete_global_stock']): ?><button type="button" class="btn-action btn-danger stock-action-button" data-bs-toggle="modal" data-bs-target="#stockDeleteModal" data-action="delete_global_stock" data-id="<?= (int)$row['id'] ?>" data-label="<?= $escape($row['name']) ?>">Hapus</button><?php endif; ?>
+                </div></td><?php endif; ?>
                 <td rowspan="2" class="stock-balance"><?= format_stock($row['sa_awal']) ?></td>
                 <th class="stock-kind stock-in" scope="row" title="Masuk">M</th>
                 <?php for ($day = $from; $day <= $until; $day++): $value = $row['daily'][$day]['sm'] ?? 0; ?><td class="stock-value stock-in" title="<?= $data['month'] . '-' . str_pad((string)$day, 2, '0', STR_PAD_LEFT) ?> | Masuk: <?= format_stock($value) ?>"><?= $value != 0 ? format_stock($value) : '' ?></td><?php endfor; ?>
