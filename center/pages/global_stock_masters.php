@@ -23,10 +23,10 @@ $hidden = function ($command) use ($escape, $filters) {
     echo '<input type="hidden" name="csrf" value="' . $escape($_SESSION['stock_master_csrf']) . '"><input type="hidden" name="command" value="' . $escape($command) . '">';
     foreach ($filters as $key => $value) echo '<input type="hidden" name="return_' . $key . '" value="' . $escape($value) . '">';
 };
-$global = $data['selected'];
 $byId = array_column($data['items'], null, 'id');
-$units = ['PCS', 'ROLL', 'LEMBAR', 'RIM', 'SET', 'PAK', 'BOX', 'BOTOL', 'KG', 'GRAM', 'M', 'CM', 'LITER', 'ML'];
-if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global['unit_type'];
+$occupiedMasters = array_column($data['localItems'], 'global_stock_master_id');
+$units = array_values(array_unique(array_merge(['PCS', 'ROLL', 'LEMBAR', 'RIM', 'SET', 'PAK', 'BOX', 'BOTOL', 'KG', 'GRAM', 'M', 'CM', 'LITER', 'ML'], array_column($data['items'], 'unit_type'))));
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
 ?>
 <link rel="stylesheet" href="<?= $escape($base . '/assets/css/global-stocks.css?v=' . filemtime(__DIR__ . '/../assets/css/global-stocks.css')) ?>">
 <div class="page-header"><div><h2>Master Stok Opname</h2><p class="mb-0">Daftar barang acuan untuk menghubungkan stok opname antar cabang.</p></div><a class="btn-secondary-custom" href="<?= $escape($base . '/global-stocks') ?>">Stok Opname</a></div>
@@ -36,9 +36,6 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
 <?php if (!$data['ready']): ?>
     <div class="alert alert-warning">Skema Master Stok Opname belum tersedia. Periksa konfigurasi database.</div>
 <?php else: ?>
-    <div class="d-flex flex-wrap gap-2 mb-3">
-        <form method="post" action="<?= $escape($action) ?>"><?php $hidden('auto_link'); ?><button type="submit" class="btn-secondary-custom">Hubungkan Nama Sama Semua Cabang</button></form>
-    </div>
     <nav class="d-flex flex-wrap gap-2 mb-3">
         <a class="<?= $data['tab'] === 'master' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'master']) ?>">Daftar Barang</a>
         <a class="<?= $data['tab'] === 'links' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'links']) ?>">Hubungkan Barang Cabang</a>
@@ -50,34 +47,17 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
         <div class="form-group"><label for="masterSearch">Cari Barang</label><input id="masterSearch" name="search" class="form-control" value="<?= $escape($data['search']) ?>"></div>
         <button type="submit" class="btn-primary-custom">Tampilkan</button>
     </form></div>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <?php if ($data['tab'] === 'master'): ?>
+            <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterItemModal" data-stock-item="0">Tambah Barang</button>
+            <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterCategoryModal">Tambah Kategori</button>
+        <?php else: ?>
+            <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal">Atur Hubungan</button>
+            <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterProvideModal">Tambah Barang ke Toko Ini</button>
+        <?php endif; ?>
+        <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="auto_link">Hubungkan Nama Sama Semua Cabang</button>
+    </div>
     <?php if ($data['tab'] === 'master'): ?>
-        <details class="filter-card mb-3" <?= $global ? 'open' : '' ?>><summary><?= $global ? 'Edit Master Stok Opname' : 'Tambah Master Stok Opname' ?></summary>
-            <form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3">
-                <?php $hidden('item'); ?><input type="hidden" name="id" value="<?= (int)($global['id'] ?? 0) ?>">
-                <div class="form-group"><label for="masterItemCategory">Kategori</label><select id="masterItemCategory" name="category_id" class="form-control" required><option value="">Pilih kategori</option><?php foreach ($data['categories'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($global['category_id'] ?? $data['category']) ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div>
-                <div class="form-group"><label for="masterName">Nama</label><input id="masterName" name="name" class="form-control" maxlength="255" value="<?= $escape($global['name'] ?? '') ?>" required></div>
-                <div class="form-group"><label for="masterVariant">Varian</label><input id="masterVariant" name="variant" class="form-control" maxlength="255" value="<?= $escape($global['variant'] ?? '') ?>"></div>
-                <div class="form-group"><label for="masterUnit">Satuan</label><select id="masterUnit" name="unit_type" class="form-control"><?php foreach ($units as $unit): ?><option value="<?= $escape($unit) ?>" <?= $unit === ($global['unit_type'] ?? 'PCS') ? 'selected' : '' ?>><?= $escape($unit) ?></option><?php endforeach; ?></select></div>
-                <div class="form-group"><label for="masterPrice">Harga Acuan</label><input id="masterPrice" type="number" name="price" min="0" max="9999999999999.99" step="0.01" class="form-control" value="<?= $escape($global['price'] ?? 0) ?>" required></div>
-                <?php if ($global): ?><div class="form-group stock-master-save-scope">
-                    <label class="d-block"><input type="radio" name="save_scope" value="global" checked> Ubah master stok opname ini saja</label>
-                    <label class="d-block mt-2"><input type="radio" name="save_scope" value="linked"> Ubah juga barang cabang yang terhubung</label>
-                    <fieldset id="stockMasterLinkedFields" class="mt-3" aria-label="Kolom untuk barang cabang" hidden disabled>
-                        <p>Centang kolom yang ingin diterapkan ke semua cabang untuk barang/varian ini.</p>
-                        <div class="d-flex flex-wrap gap-3">
-                            <label><input type="checkbox" name="linked_fields[]" value="name" checked> Nama</label>
-                            <label><input type="checkbox" name="linked_fields[]" value="variant"> Varian</label>
-                            <label><input type="checkbox" name="linked_fields[]" value="category"> Kategori</label>
-                            <label><input type="checkbox" name="linked_fields[]" value="unit_type"> Satuan</label>
-                            <label><input type="checkbox" name="linked_fields[]" value="price"> Harga</label>
-                        </div>
-                        <small class="text-muted d-block mt-2">Penggantian satuan mempertahankan angka stok masing-masing cabang.</small>
-                    </fieldset>
-                </div><?php endif; ?>
-                <button type="submit" class="btn-primary-custom">Simpan</button><?php if ($global): ?><a class="btn-secondary-custom" href="<?= $url() ?>">Batal</a><?php endif; ?>
-            </form>
-        </details>
-        <details class="filter-card mb-3"><summary>Tambah Kategori Master</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3"><?php $hidden('category'); ?><div class="form-group"><label for="masterNewCategory">Nama Kategori</label><input id="masterNewCategory" name="name" class="form-control" maxlength="255" required></div><button type="submit" class="btn-primary-custom">Tambah</button></form></details>
         <?php foreach ($data['groups'] as $categoryId => $group): ?>
         <section class="table-container stock-category-report" aria-labelledby="master-category-<?= (int)$categoryId ?>">
             <h3 id="master-category-<?= (int)$categoryId ?>"><?= $escape($group['name']) ?></h3>
@@ -86,66 +66,189 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
             <?php foreach ($group['products'] as $product): ?><tbody class="stock-master-product-group">
             <?php foreach ($product['rows'] as $index => $row): ?><tr>
                 <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?>
-                    <?php if (count($product['rows']) > 1): ?><form method="post" action="<?= $escape($action) ?>" class="mt-2"><?php $hidden('provide_all'); ?><input type="hidden" name="master_id" value="<?= (int)$row['id'] ?>"><input type="hidden" name="provide_scope" value="product"><button type="submit" class="btn btn-sm btn-primary">Tambah Semua Varian ke Cabang</button></form><?php endif; ?>
+                    <?php if (count($product['rows']) > 1): ?><div class="mt-2"><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="provide_all" data-stock-id="<?= (int)$row['id'] ?>" data-stock-scope="product">Tambah Semua Varian ke Cabang</button></div><?php endif; ?>
                 </th><?php endif; ?>
                 <td><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td><td><?= $escape($row['unit_type']) ?></td><td><?= format_rupiah($row['price']) ?></td><td><?= (int)$row['linked_count'] ?></td>
-                <td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-warning" href="<?= $url(['id' => $row['id']]) ?>">Edit</a><form method="post" action="<?= $escape($action) ?>"><?php $hidden('delete'); ?><input type="hidden" name="id" value="<?= (int)$row['id'] ?>"><button type="submit" class="btn btn-sm btn-danger" <?= $row['linked_count'] ? 'disabled title="Masih terhubung dengan barang cabang"' : '' ?>>Hapus</button></form>
-                    <form method="post" action="<?= $escape($action) ?>"><?php $hidden('provide_all'); ?><input type="hidden" name="master_id" value="<?= (int)$row['id'] ?>"><input type="hidden" name="provide_scope" value="variant"><button type="submit" class="btn btn-sm btn-primary" title="Cabang yang sudah terhubung dilewati; barang baru memiliki stok awal 0.">Tambah ke Semua Cabang</button></form>
+                <td><div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#stockMasterItemModal" data-stock-item="<?= (int)$row['id'] ?>">Edit</button>
+                    <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="delete" data-stock-id="<?= (int)$row['id'] ?>" <?= $row['linked_count'] ? 'disabled title="Masih terhubung dengan barang cabang"' : '' ?>>Hapus</button>
+                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="provide_all" data-stock-id="<?= (int)$row['id'] ?>" data-stock-scope="variant">Tambah ke Semua Cabang</button>
                 </div></td>
             </tr><?php endforeach; ?></tbody><?php endforeach; ?>
-        </table></div></section>
+            </table></div>
+        </section>
         <?php endforeach; if (!$data['groups']): ?><div class="filter-card">Belum ada barang master yang sesuai.</div><?php endif; ?>
     <?php else: ?>
-        <div class="filter-card"><h3>Hubungkan Barang Cabang</h3><form method="post" action="<?= $escape($action) ?>" class="filter-form">
-            <?php $hidden('link'); ?><input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>">
-            <div class="form-group" style="flex:1"><label for="masterLocalItem">Barang Cabang</label><select id="masterLocalItem" name="local_id" class="form-control" required><option value="">Pilih barang cabang</option><?php foreach ($data['localItems'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($data['local']['id'] ?? 0) ? 'selected' : '' ?>><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row) . ' (#' . $row['id'] . ')') ?></option><?php endforeach; ?></select></div>
-            <div class="form-group" style="flex:1"><label for="masterLinkTarget">Master Stok Opname</label><select id="masterLinkTarget" name="master_id" class="form-control"><option value="0">Belum terhubung / lepaskan hubungan</option><?php foreach ($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($data['local']['global_stock_master_id'] ?? 0) ? 'selected' : '' ?>><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row)) ?></option><?php endforeach; ?></select></div>
-            <button type="submit" class="btn-primary-custom">Simpan Hubungan</button>
-        </form></div>
-        <details class="filter-card mb-3"><summary>Tambahkan Master Stok Opname ke Toko Ini</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3">
-            <?php $hidden('provide'); ?><input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>">
-            <div class="form-group" style="flex:1"><label for="masterProvide">Master Stok Opname</label><select id="masterProvide" name="master_id" class="form-control" required><option value="">Pilih barang</option><?php foreach ($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>"><?= $escape(globalStockItemLabel($row)) ?></option><?php endforeach; ?></select></div><button type="submit" class="btn-primary-custom">Tambahkan ke Toko</button>
-        </form><p class="text-muted mt-3 mb-0">Untuk barang yang belum ada di toko ini. Stok awal 0.</p></details>
         <?php foreach ($data['localGroups'] as $categoryId => $group): ?>
         <section class="table-container stock-category-report" aria-labelledby="local-stock-category-<?= (int)$categoryId ?>">
             <h3 id="local-stock-category-<?= (int)$categoryId ?>"><?= $escape($group['name']) ?></h3>
             <div class="table-scroll"><table class="table-modern stock-master-table"><thead><tr><th>Nama</th><th>Varian</th><th>Satuan</th><th>Master Stok Opname</th><th>Aksi</th></tr></thead>
-        <?php foreach ($group['products'] as $product): ?><tbody class="stock-master-product-group">
-        <?php foreach ($product['rows'] as $index => $row): ?><tr>
-            <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?></th><?php endif; ?>
-            <td><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?> <small>#<?= (int)$row['id'] ?></small></td><td><?= $escape($row['unit_type']) ?></td><td><?= isset($byId[(int)$row['global_stock_master_id']]) ? $escape(globalStockItemLabel($byId[(int)$row['global_stock_master_id']])) : 'Belum terhubung' ?></td><td><a class="btn btn-sm btn-primary" href="<?= $url(['local_id' => $row['id'], 'category_id' => $byId[(int)$row['global_stock_master_id']]['category_id'] ?? $data['category']]) ?>">Atur Hubungan</a></td>
-        </tr><?php endforeach; ?></tbody><?php endforeach; ?></table></div></section>
+            <?php foreach ($group['products'] as $product): ?><tbody class="stock-master-product-group">
+            <?php foreach ($product['rows'] as $index => $row): ?><tr>
+                <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?></th><?php endif; ?>
+                <td><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?> <small>#<?= (int)$row['id'] ?></small></td><td><?= $escape($row['unit_type']) ?></td><td><?= isset($byId[(int)$row['global_stock_master_id']]) ? $escape(globalStockItemLabel($byId[(int)$row['global_stock_master_id']])) : 'Belum terhubung' ?></td>
+                <td><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal" data-stock-local="<?= (int)$row['id'] ?>">Atur Hubungan</button></td>
+            </tr><?php endforeach; ?></tbody><?php endforeach; ?>
+            </table></div>
+        </section>
         <?php endforeach; if (!$data['localGroups']): ?><div class="filter-card">Tidak ada barang yang sesuai.</div><?php endif; ?>
-        <script>
-        (() => {
-            const links = <?= json_encode(array_column($data['localItems'], 'global_stock_master_id', 'id'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS) ?>;
-            const categories = <?= json_encode(array_column($data['items'], 'category_id', 'id'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS) ?>;
-            document.getElementById('masterLocalItem').addEventListener('change', event => {
-                const select = document.getElementById('masterLinkTarget');
-                const master = links[event.target.value] || 0;
-                select.value = String(master);
-                if (master && !select.value && categories[master]) {
-                    const url = new URL(location.href);
-                    url.searchParams.set('local_id', event.target.value);
-                    url.searchParams.set('category_id', categories[master]);
-                    location.href = url.href;
-                    return;
-                }
-                if (!select.value) select.value = '0';
-            });
-        })();
-        </script>
     <?php endif; ?>
+
+    <?php if ($data['tab'] === 'master'): ?>
+    <div class="modal fade" id="stockMasterItemModal" tabindex="-1" aria-labelledby="stockMasterItemTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="stockMasterItemForm">
+                <?php $hidden('item'); ?><input type="hidden" name="id" value="0">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterItemTitle">Tambah Barang Master</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label for="masterItemCategory" class="form-label-custom">Kategori</label><select id="masterItemCategory" name="category_id" class="form-control-custom" required><option value="">Pilih kategori</option><?php foreach ($data['categories'] as $row): ?><option value="<?= (int)$row['id'] ?>"><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label for="masterName" class="form-label-custom">Nama</label><input id="masterName" name="name" class="form-control-custom" maxlength="255" required></div>
+                        <div class="col-md-6"><label for="masterVariant" class="form-label-custom">Varian</label><input id="masterVariant" name="variant" class="form-control-custom" maxlength="255"></div>
+                        <div class="col-md-6"><label for="masterUnit" class="form-label-custom">Satuan</label><select id="masterUnit" name="unit_type" class="form-control-custom"><?php foreach ($units as $unit): ?><option value="<?= $escape($unit) ?>"><?= $escape($unit) ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label for="masterPrice" class="form-label-custom">Harga Acuan</label><input id="masterPrice" type="number" name="price" min="0" max="9999999999999.99" step="0.01" class="form-control-custom" required></div>
+                    </div>
+                    <fieldset id="stockMasterSaveScope" class="mt-3" hidden disabled>
+                        <label class="d-block"><input type="radio" name="save_scope" value="global" checked> Ubah barang master ini saja</label>
+                        <label class="d-block mt-2"><input type="radio" name="save_scope" value="linked"> Ubah juga barang cabang yang terhubung</label>
+                        <fieldset id="stockMasterLinkedFields" class="mt-3" aria-label="Kolom untuk barang cabang" hidden disabled>
+                            <p>Centang kolom yang ingin diterapkan ke cabang untuk barang/varian ini.</p>
+                            <div class="d-flex flex-wrap gap-3">
+                                <label><input type="checkbox" name="linked_fields[]" value="name" checked> Nama</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="variant"> Varian</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="category"> Kategori</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="unit_type"> Satuan</label>
+                                <label><input type="checkbox" name="linked_fields[]" value="price"> Harga</label>
+                            </div>
+                            <small class="text-muted d-block mt-2">Penggantian satuan mempertahankan angka stok masing-masing cabang.</small>
+                        </fieldset>
+                    </fieldset>
+                </div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Simpan</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="modal fade" id="stockMasterCategoryModal" tabindex="-1" aria-labelledby="stockMasterCategoryTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom">
+                <?php $hidden('category'); ?>
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterCategoryTitle">Tambah Kategori Master</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom"><label for="masterNewCategory" class="form-label-custom">Nama Kategori</label><input id="masterNewCategory" name="name" class="form-control-custom" maxlength="255" required></div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Tambah</button></div>
+            </form>
+        </div>
+    </div>
+    <?php else: ?>
+    <div class="modal fade" id="stockMasterLinkModal" tabindex="-1" aria-labelledby="stockMasterLinkTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="stockMasterLinkForm">
+                <?php $hidden('link'); ?><input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>"><input type="hidden" name="expected_master_id" value="0">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterLinkTitle">Atur Hubungan Barang Cabang</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom">
+                    <div class="mb-3"><label for="masterLocalItem" class="form-label-custom">Barang Cabang</label><select id="masterLocalItem" name="local_id" class="form-control-custom" required><option value="">Pilih barang cabang</option><?php foreach ($data['localItems'] as $row): ?><option value="<?= (int)$row['id'] ?>"><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row) . ' (#' . $row['id'] . ')') ?></option><?php endforeach; ?></select></div>
+                    <label for="masterLinkTarget" class="form-label-custom">Barang Master</label><select id="masterLinkTarget" name="master_id" class="form-control-custom" required disabled></select>
+                    <p id="stockMasterLinkMessage" class="small text-muted mt-2 mb-0"></p>
+                </div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom" disabled>Simpan Hubungan</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="modal fade" id="stockMasterProvideModal" tabindex="-1" aria-labelledby="stockMasterProvideTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom">
+                <?php $hidden('provide'); ?><input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterProvideTitle">Tambah Barang ke Toko Ini</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom"><p>Barang ditambahkan dengan stok awal 0 dan otomatis terhubung ke master.</p><label for="masterProvide" class="form-label-custom">Barang Master</label><select id="masterProvide" name="master_id" class="form-control-custom" required><option value="">Pilih barang</option><?php foreach ($data['items'] as $row): ?><?php if (!in_array($row['id'], $occupiedMasters)): ?><option value="<?= (int)$row['id'] ?>"><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row)) ?></option><?php endif; ?><?php endforeach; ?></select></div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Tambahkan ke Toko</button></div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+    <div class="modal fade" id="stockMasterActionModal" tabindex="-1" aria-labelledby="stockMasterActionTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="stockMasterActionForm">
+                <?php $hidden(''); ?><input type="hidden" name="id"><input type="hidden" name="master_id"><input type="hidden" name="provide_scope">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterActionTitle"></h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom"><p id="stockMasterActionItem" class="fw-semibold"></p><p id="stockMasterActionMessage" class="mb-0"></p></div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Lanjutkan</button></div>
+            </form>
+        </div>
+    </div>
     <script>
     (() => {
-        const fields = document.getElementById('stockMasterLinkedFields');
-        if (fields) {
-            const form = fields.closest('form');
-            const updateScope = () => { const linked = form.elements.save_scope.value === 'linked'; fields.hidden = !linked; fields.disabled = !linked; };
+        const items = <?= json_encode($byId, $jsonFlags) ?>;
+        const localItems = <?= json_encode(array_column($data['localItems'], null, 'id'), $jsonFlags) ?>;
+        const label = item => `${item.name}${item.variant ? ' (' + item.variant + ')' : ''} / ${item.unit_type}`;
+        const resetSubmit = form => { delete form.dataset.busy; form.querySelector('[type="submit"]').disabled = false; };
+        const itemModal = document.getElementById('stockMasterItemModal');
+        if (itemModal) {
+            const form = document.getElementById('stockMasterItemForm');
+            const scope = document.getElementById('stockMasterSaveScope'), fields = document.getElementById('stockMasterLinkedFields');
+            const updateScope = () => { const linked = !scope.disabled && form.elements.save_scope.value === 'linked'; fields.hidden = !linked; fields.disabled = !linked; };
             form.querySelectorAll('[name="save_scope"]').forEach(input => input.addEventListener('change', updateScope));
-            updateScope();
+            let initialId = <?= (int)($data['selected']['id'] ?? 0) ?>;
+            itemModal.addEventListener('show.bs.modal', event => {
+                form.reset(); resetSubmit(form);
+                const id = Number(event.relatedTarget?.dataset.stockItem ?? initialId); initialId = 0;
+                const item = items[id];
+                form.elements.id.value = item?.id || 0;
+                form.elements.category_id.value = item?.category_id || <?= (int)$data['category'] ?> || '';
+                form.elements.name.value = item?.name || ''; form.elements.variant.value = item?.variant || '';
+                form.elements.unit_type.value = item?.unit_type || 'PCS'; form.elements.price.value = item?.price || 0;
+                document.getElementById('stockMasterItemTitle').textContent = item ? 'Edit Barang Master' : 'Tambah Barang Master';
+                scope.hidden = !item; scope.disabled = !item; updateScope();
+            });
+            if (initialId) bootstrap.Modal.getOrCreateInstance(itemModal).show();
         }
-        document.querySelectorAll('form[method="post"]').forEach(form => form.addEventListener('submit', () => form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; })));
+        const linkModal = document.getElementById('stockMasterLinkModal');
+        if (linkModal) {
+            const form = document.getElementById('stockMasterLinkForm');
+            const source = document.getElementById('masterLocalItem'), target = document.getElementById('masterLinkTarget');
+            const message = document.getElementById('stockMasterLinkMessage');
+            const submit = form.querySelector('[type="submit"]');
+            const updateTarget = () => {
+                const local = localItems[source.value];
+                target.replaceChildren(new Option('Pilih barang master', ''));
+                target.disabled = !local; submit.disabled = !local;
+                form.elements.expected_master_id.value = local?.global_stock_master_id || 0;
+                message.textContent = local ? 'Pilih barang master dengan satuan yang sama.' : 'Pilih barang cabang terlebih dahulu.';
+                if (!local) return;
+                target.add(new Option('Belum terhubung / lepaskan hubungan', '0'));
+                const occupied = new Set(Object.values(localItems).filter(row => String(row.id) !== String(local.id) && row.global_stock_master_id).map(row => String(row.global_stock_master_id)));
+                Object.values(items).filter(item => item.unit_type === local.unit_type && !occupied.has(String(item.id))).forEach(item => target.add(new Option(item.category_name + ' / ' + label(item), item.id)));
+                target.value = String(local.global_stock_master_id || 0);
+                if (!target.value) message.textContent = 'Hubungan lama tidak tersedia. Pilih barang master pengganti atau lepaskan hubungan.';
+                submit.disabled = !target.value;
+            };
+            source.addEventListener('change', updateTarget);
+            target.addEventListener('change', () => { submit.disabled = !target.value; });
+            let initialId = <?= (int)($data['local']['id'] ?? 0) ?>;
+            linkModal.addEventListener('show.bs.modal', event => {
+                form.reset(); resetSubmit(form);
+                source.value = String(event.relatedTarget?.dataset.stockLocal || initialId || ''); initialId = 0;
+                updateTarget();
+            });
+            if (initialId) bootstrap.Modal.getOrCreateInstance(linkModal).show();
+        }
+        const actionModal = document.getElementById('stockMasterActionModal');
+        actionModal.addEventListener('show.bs.modal', event => {
+            const form = document.getElementById('stockMasterActionForm'); form.reset(); resetSubmit(form);
+            const button = event.relatedTarget, command = button?.dataset.stockCommand;
+            const item = items[button?.dataset.stockId], product = button?.dataset.stockScope === 'product';
+            const titles = { delete: 'Hapus Barang Master', auto_link: 'Hubungkan Nama Sama Semua Cabang', provide_all: product ? 'Tambah Semua Varian ke Cabang' : 'Tambah Barang ke Semua Cabang' };
+            if (!titles[command] || (command !== 'auto_link' && !item)) { event.preventDefault(); return; }
+            form.elements.command.value = command; form.elements.id.value = item?.id || '';
+            form.elements.master_id.value = item?.id || ''; form.elements.provide_scope.value = product ? 'product' : 'variant';
+            document.getElementById('stockMasterActionTitle').textContent = titles[command];
+            document.getElementById('stockMasterActionItem').textContent = item ? (product ? item.name : label(item)) : '';
+            document.getElementById('stockMasterActionMessage').textContent = command === 'delete' ? 'Hapus barang ini dari master stok opname?' : command === 'auto_link' ? 'Hubungkan barang cabang yang cocok berdasarkan kategori, nama, varian, dan satuan. Barang duplikat dilewati.' : 'Cabang yang sudah terhubung dilewati. Barang lama yang cocok dihubungkan; barang baru dibuat dengan stok awal 0.';
+            const submit = form.querySelector('[type="submit"]'); submit.textContent = command === 'delete' ? 'Hapus' : command === 'auto_link' ? 'Hubungkan' : 'Tambahkan'; submit.className = command === 'delete' ? 'btn btn-danger' : 'btn-primary-custom';
+        });
+        for (const id of ['stockMasterCategoryModal', 'stockMasterProvideModal']) document.getElementById(id)?.addEventListener('show.bs.modal', event => { const form = event.currentTarget.querySelector('form'); form.reset(); resetSubmit(form); });
+        document.querySelectorAll('[id^="stockMaster"].modal form').forEach(form => form.addEventListener('submit', event => {
+            if (form.dataset.busy || !form.reportValidity()) { event.preventDefault(); return; }
+            form.dataset.busy = '1'; form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
+        }));
     })();
     </script>
 <?php endif; ?>
