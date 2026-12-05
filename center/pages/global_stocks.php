@@ -56,7 +56,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
                         <?php else: ?><span class="stock-master-reference"><?= $escape(globalStockItemLabel($link)) ?></span><?php endif; ?>
                         </small>
                     <?php else: ?><small class="stock-master-status stock-master-unlinked"><?= !empty($link['reference_id']) ? 'Master tidak tersedia' : ($data['masterLinksReady'] ? 'Belum terhubung' : 'Hubungan global belum tersedia') ?></small><?php endif; ?>
-                    <?php if ($data['canManageMasters'] && $data['masterLinksReady']): ?><div class="stock-master-link-control"><button type="button" class="btn-action btn-open stock-link-button" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal" data-link-stock="<?= $escape(json_encode(['id' => (int)$row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'category_name' => $row['category_name'], 'master_id' => (int)($link['reference_id'] ?? 0)])) ?>" title="<?= empty($link['master_id']) ? 'Hubungkan ke Barang Global' : 'Ubah hubungan Barang Global' ?>"><?= empty($link['master_id']) ? 'Hubungkan' : 'Hubungan' ?></button></div><?php endif; ?>
+                    <?php if ($data['canManageMasters'] && $data['masterLinksReady']): ?><div class="stock-master-link-control"><button type="button" class="btn-action btn-open stock-link-button" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal" data-link-stock="<?= $escape(json_encode(['id' => (int)$row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'category_name' => $row['category_name'], 'master_id' => (int)($link['reference_id'] ?? 0)])) ?>" title="<?= empty($link['master_id']) ? 'Hubungkan ke Master Stok Opname' : 'Ubah hubungan Master Stok Opname' ?>"><?= empty($link['master_id']) ? 'Hubungkan' : 'Hubungan' ?></button></div><?php endif; ?>
                 </th>
                 <td rowspan="2" class="stock-variant"><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td>
                 <td rowspan="2" class="stock-unit"><?= $escape($row['unit_type']) ?></td>
@@ -84,7 +84,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
     <div class="page-header">
         <div><h2>Stok Opname</h2><p class="stock-description">Pantau stok harian dan pengiriman antar cabang.</p></div>
         <div class="stock-toolbar">
-            <?php if ($data['canManageMasters']): ?><a class="btn-secondary-custom" href="<?= $escape($base . '/global-stock-masters?tab=links&store_id=' . (int)$data['store']) ?>">Barang Global</a><?php endif; ?>
+            <?php if ($data['canManageMasters']): ?><a class="btn-secondary-custom" href="<?= $escape($base . '/global-stock-masters?tab=links&store_id=' . (int)$data['store']) ?>">Master Stok Opname</a><?php endif; ?>
             <?php if ($data['store'] && $permissions['add_global_stock']): ?><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockItemModal" <?= !$data['categories'] ? 'disabled' : '' ?>>Tambah Barang</button><?php endif; ?>
             <?php if ($data['store'] && ($permissions['add_global_stock_category'] || $permissions['edit_global_stock_category'] || $permissions['delete_global_stock_category'])): ?><button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockCategoryModal">Kelola Kategori</button><?php endif; ?>
             <?php if ($data['store'] && $permissions['export_global_stock']): ?><a class="btn-secondary-custom" href="<?= $escape($catalogAction . 'export_global_stock&' . http_build_query($filters)) ?>">Ekspor CSV</a><?php endif; ?>
@@ -159,11 +159,11 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         <input type="hidden" name="csrf" value="<?= $escape($_SESSION['stock_master_csrf']) ?>"><input type="hidden" name="command" value="link"><input type="hidden" name="return_to" value="stock_opname">
         <input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>"><input type="hidden" name="local_id"><input type="hidden" name="expected_master_id">
         <?php foreach ($filters as $key => $value): ?><input type="hidden" name="return_<?= $key ?>" value="<?= $escape($value) ?>"><?php endforeach; ?>
-        <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterLinkTitle">Hubungkan Barang Global</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+        <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterLinkTitle">Hubungkan Master Stok Opname</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
         <div class="modal-body modal-body-custom">
             <p><?= $escape($data['storeName']) ?> — <strong id="stockMasterLinkSource"></strong></p>
-            <div class="mb-3"><label for="stockMasterLinkCategory" class="form-label-custom">Kategori Global</label><select id="stockMasterLinkCategory" class="form-control-custom"></select></div>
-            <div class="mb-3"><label for="stockMasterLinkTarget" class="form-label-custom">Barang Global</label><select id="stockMasterLinkTarget" name="master_id" class="form-control-custom" required></select></div>
+            <div class="mb-3"><label for="stockMasterLinkCategory" class="form-label-custom">Kategori Master</label><select id="stockMasterLinkCategory" class="form-control-custom"></select></div>
+            <div class="mb-3"><label for="stockMasterLinkTarget" class="form-label-custom">Master Stok Opname</label><select id="stockMasterLinkTarget" name="master_id" class="form-control-custom" required></select></div>
             <p id="stockMasterLinkMessage" class="stock-migration-preview" aria-live="polite"></p>
         </div>
         <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom" id="stockMasterLinkSubmit" disabled>Simpan Hubungan</button></div>
@@ -266,12 +266,12 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             const selected = available.find(item => String(item.id) === target.value);
             const valid = target.value === '0' || (selected && selected.unit_type === source.unit_type);
             submit.disabled = !valid || target.value === String(source.master_id);
-            message.textContent = target.value === '0' ? 'Hubungan dengan master global akan dilepaskan.'
+            message.textContent = target.value === '0' ? 'Hubungan dengan master stok opname akan dilepaskan.'
                 : selected ? 'Master tujuan: ' + label(selected)
-                : 'Pilih barang global dengan satuan yang sama. Master yang sudah dipakai barang lain di toko ini tidak ditampilkan.';
+                : 'Pilih master stok opname dengan satuan yang sama. Master yang sudah dipakai barang lain di toko ini tidak ditampilkan.';
         };
         const fillTargets = (selected = '') => {
-            target.replaceChildren(new Option('Pilih barang global', ''));
+            target.replaceChildren(new Option('Pilih master stok opname', ''));
             if (source.master_id) target.add(new Option('Lepaskan hubungan', '0'));
             for (const item of available) {
                 if (!category.value || category.value === '0' || String(item.category_id) === category.value) target.add(new Option((category.value === '0' ? item.category_name + ' / ' : '') + label(item), item.id));

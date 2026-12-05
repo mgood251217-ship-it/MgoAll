@@ -13,7 +13,7 @@ try { $data = $controller->getData(); }
 catch (Throwable $e) {
     http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
     error_log('Stock master page: ' . $e->getMessage());
-    echo '<div class="alert alert-danger">' . $escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Barang global belum dapat dimuat. Periksa skema database.') . '</div>'; return;
+    echo '<div class="alert alert-danger">' . $escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Master stok opname belum dapat dimuat. Periksa skema database.') . '</div>'; return;
 }
 $_SESSION['stock_master_csrf'] = $_SESSION['stock_master_csrf'] ?? bin2hex(random_bytes(32));
 $path = $base . '/global-stock-masters'; $action = $base . '/action?action=save_stock_master';
@@ -29,29 +29,29 @@ $units = ['PCS', 'ROLL', 'LEMBAR', 'RIM', 'SET', 'PAK', 'BOX', 'BOTOL', 'KG', 'G
 if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global['unit_type'];
 ?>
 <link rel="stylesheet" href="<?= $escape($base . '/assets/css/global-stocks.css?v=' . filemtime(__DIR__ . '/../assets/css/global-stocks.css')) ?>">
-<div class="page-header"><div><h2>Barang Global</h2><p class="mb-0">Master barang untuk menghubungkan stok opname antar cabang.</p></div><a class="btn-secondary-custom" href="<?= $escape($base . '/global-stocks') ?>">Stok Opname</a></div>
+<div class="page-header"><div><h2>Master Stok Opname</h2><p class="mb-0">Daftar barang acuan untuk menghubungkan stok opname antar cabang.</p></div><a class="btn-secondary-custom" href="<?= $escape($base . '/global-stocks') ?>">Stok Opname</a></div>
 <?php foreach (['success', 'error'] as $type): if (!empty($_SESSION['stock_master_' . $type])): ?>
     <div class="alert alert-<?= $type === 'error' ? 'danger' : 'success' ?>" role="status"><?= $escape($_SESSION['stock_master_' . $type]) ?></div>
 <?php unset($_SESSION['stock_master_' . $type]); endif; endforeach; ?>
 <?php if (!$data['ready']): ?>
-    <div class="alert alert-warning">Skema Barang Global belum tersedia. Periksa konfigurasi database.</div>
+    <div class="alert alert-warning">Skema Master Stok Opname belum tersedia. Periksa konfigurasi database.</div>
 <?php else: ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <form method="post" action="<?= $escape($action) ?>"><?php $hidden('auto_link'); ?><button type="submit" class="btn-secondary-custom">Hubungkan Nama Sama Semua Cabang</button></form>
     </div>
     <nav class="d-flex flex-wrap gap-2 mb-3">
-        <a class="<?= $data['tab'] === 'master' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'master']) ?>">Master Barang</a>
+        <a class="<?= $data['tab'] === 'master' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'master']) ?>">Daftar Barang</a>
         <a class="<?= $data['tab'] === 'links' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'links']) ?>">Hubungkan Barang Cabang</a>
     </nav>
     <div class="filter-card"><form method="get" action="<?= $escape($path) ?>" class="filter-form">
         <input type="hidden" name="tab" value="<?= $escape($data['tab']) ?>">
-        <div class="form-group"><label for="masterCategoryFilter">Kategori Global</label><select id="masterCategoryFilter" name="category_id" class="form-control"><option value="0">Semua kategori</option><?php foreach ($data['categories'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === $data['category'] ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div>
+        <div class="form-group"><label for="masterCategoryFilter">Kategori Master</label><select id="masterCategoryFilter" name="category_id" class="form-control"><option value="0">Semua kategori</option><?php foreach ($data['categories'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === $data['category'] ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div>
         <?php if ($data['tab'] === 'links'): ?><div class="form-group"><label for="masterStoreFilter">Toko</label><select id="masterStoreFilter" name="store_id" class="form-control"><?php foreach ($data['stores'] as $row): ?><option value="<?= (int)$row['store_id'] ?>" <?= (int)$row['store_id'] === $data['store'] ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div><?php endif; ?>
         <div class="form-group"><label for="masterSearch">Cari Barang</label><input id="masterSearch" name="search" class="form-control" value="<?= $escape($data['search']) ?>"></div>
         <button type="submit" class="btn-primary-custom">Tampilkan</button>
     </form></div>
     <?php if ($data['tab'] === 'master'): ?>
-        <details class="filter-card mb-3" <?= $global ? 'open' : '' ?>><summary><?= $global ? 'Edit Barang Global' : 'Tambah Barang Global' ?></summary>
+        <details class="filter-card mb-3" <?= $global ? 'open' : '' ?>><summary><?= $global ? 'Edit Master Stok Opname' : 'Tambah Master Stok Opname' ?></summary>
             <form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3">
                 <?php $hidden('item'); ?><input type="hidden" name="id" value="<?= (int)($global['id'] ?? 0) ?>">
                 <div class="form-group"><label for="masterItemCategory">Kategori</label><select id="masterItemCategory" name="category_id" class="form-control" required><option value="">Pilih kategori</option><?php foreach ($data['categories'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($global['category_id'] ?? $data['category']) ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div>
@@ -60,7 +60,7 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
                 <div class="form-group"><label for="masterUnit">Satuan</label><select id="masterUnit" name="unit_type" class="form-control"><?php foreach ($units as $unit): ?><option value="<?= $escape($unit) ?>" <?= $unit === ($global['unit_type'] ?? 'PCS') ? 'selected' : '' ?>><?= $escape($unit) ?></option><?php endforeach; ?></select></div>
                 <div class="form-group"><label for="masterPrice">Harga Acuan</label><input id="masterPrice" type="number" name="price" min="0" max="9999999999999.99" step="0.01" class="form-control" value="<?= $escape($global['price'] ?? 0) ?>" required></div>
                 <?php if ($global): ?><div class="form-group stock-master-save-scope">
-                    <label class="d-block"><input type="radio" name="save_scope" value="global" checked> Ubah barang global ini saja</label>
+                    <label class="d-block"><input type="radio" name="save_scope" value="global" checked> Ubah master stok opname ini saja</label>
                     <label class="d-block mt-2"><input type="radio" name="save_scope" value="linked"> Ubah juga barang cabang yang terhubung</label>
                     <fieldset id="stockMasterLinkedFields" class="mt-3" aria-label="Kolom untuk barang cabang" hidden disabled>
                         <p>Centang kolom yang ingin diterapkan ke semua cabang untuk barang/varian ini.</p>
@@ -77,7 +77,7 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
                 <button type="submit" class="btn-primary-custom">Simpan</button><?php if ($global): ?><a class="btn-secondary-custom" href="<?= $url() ?>">Batal</a><?php endif; ?>
             </form>
         </details>
-        <details class="filter-card mb-3"><summary>Tambah Kategori Global</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3"><?php $hidden('category'); ?><div class="form-group"><label for="masterNewCategory">Nama Kategori</label><input id="masterNewCategory" name="name" class="form-control" maxlength="255" required></div><button type="submit" class="btn-primary-custom">Tambah</button></form></details>
+        <details class="filter-card mb-3"><summary>Tambah Kategori Master</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3"><?php $hidden('category'); ?><div class="form-group"><label for="masterNewCategory">Nama Kategori</label><input id="masterNewCategory" name="name" class="form-control" maxlength="255" required></div><button type="submit" class="btn-primary-custom">Tambah</button></form></details>
         <?php foreach ($data['groups'] as $categoryId => $group): ?>
         <section class="table-container stock-category-report" aria-labelledby="master-category-<?= (int)$categoryId ?>">
             <h3 id="master-category-<?= (int)$categoryId ?>"><?= $escape($group['name']) ?></h3>
@@ -94,22 +94,22 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
                 </div></td>
             </tr><?php endforeach; ?></tbody><?php endforeach; ?>
         </table></div></section>
-        <?php endforeach; if (!$data['groups']): ?><div class="filter-card">Belum ada barang global yang sesuai.</div><?php endif; ?>
+        <?php endforeach; if (!$data['groups']): ?><div class="filter-card">Belum ada barang master yang sesuai.</div><?php endif; ?>
     <?php else: ?>
         <div class="filter-card"><h3>Hubungkan Barang Cabang</h3><form method="post" action="<?= $escape($action) ?>" class="filter-form">
             <?php $hidden('link'); ?><input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>">
             <div class="form-group" style="flex:1"><label for="masterLocalItem">Barang Cabang</label><select id="masterLocalItem" name="local_id" class="form-control" required><option value="">Pilih barang cabang</option><?php foreach ($data['localItems'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($data['local']['id'] ?? 0) ? 'selected' : '' ?>><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row) . ' (#' . $row['id'] . ')') ?></option><?php endforeach; ?></select></div>
-            <div class="form-group" style="flex:1"><label for="masterLinkTarget">Barang Global</label><select id="masterLinkTarget" name="master_id" class="form-control"><option value="0">Belum terhubung / lepaskan hubungan</option><?php foreach ($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($data['local']['global_stock_master_id'] ?? 0) ? 'selected' : '' ?>><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row)) ?></option><?php endforeach; ?></select></div>
+            <div class="form-group" style="flex:1"><label for="masterLinkTarget">Master Stok Opname</label><select id="masterLinkTarget" name="master_id" class="form-control"><option value="0">Belum terhubung / lepaskan hubungan</option><?php foreach ($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === (int)($data['local']['global_stock_master_id'] ?? 0) ? 'selected' : '' ?>><?= $escape($row['category_name'] . ' / ' . globalStockItemLabel($row)) ?></option><?php endforeach; ?></select></div>
             <button type="submit" class="btn-primary-custom">Simpan Hubungan</button>
         </form></div>
-        <details class="filter-card mb-3"><summary>Tambahkan Barang Global ke Toko Ini</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3">
+        <details class="filter-card mb-3"><summary>Tambahkan Master Stok Opname ke Toko Ini</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3">
             <?php $hidden('provide'); ?><input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>">
-            <div class="form-group" style="flex:1"><label for="masterProvide">Barang Global</label><select id="masterProvide" name="master_id" class="form-control" required><option value="">Pilih barang</option><?php foreach ($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>"><?= $escape(globalStockItemLabel($row)) ?></option><?php endforeach; ?></select></div><button type="submit" class="btn-primary-custom">Tambahkan ke Toko</button>
+            <div class="form-group" style="flex:1"><label for="masterProvide">Master Stok Opname</label><select id="masterProvide" name="master_id" class="form-control" required><option value="">Pilih barang</option><?php foreach ($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>"><?= $escape(globalStockItemLabel($row)) ?></option><?php endforeach; ?></select></div><button type="submit" class="btn-primary-custom">Tambahkan ke Toko</button>
         </form><p class="text-muted mt-3 mb-0">Untuk barang yang belum ada di toko ini. Stok awal 0.</p></details>
         <?php foreach ($data['localGroups'] as $categoryId => $group): ?>
         <section class="table-container stock-category-report" aria-labelledby="local-stock-category-<?= (int)$categoryId ?>">
             <h3 id="local-stock-category-<?= (int)$categoryId ?>"><?= $escape($group['name']) ?></h3>
-            <div class="table-scroll"><table class="table-modern stock-master-table"><thead><tr><th>Nama</th><th>Varian</th><th>Satuan</th><th>Barang Global</th><th>Aksi</th></tr></thead>
+            <div class="table-scroll"><table class="table-modern stock-master-table"><thead><tr><th>Nama</th><th>Varian</th><th>Satuan</th><th>Master Stok Opname</th><th>Aksi</th></tr></thead>
         <?php foreach ($group['products'] as $product): ?><tbody class="stock-master-product-group">
         <?php foreach ($product['rows'] as $index => $row): ?><tr>
             <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?></th><?php endif; ?>
