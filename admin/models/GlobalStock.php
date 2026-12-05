@@ -1,9 +1,43 @@
 <?php
+require_once __DIR__ . '/../functions/globalStockCatalog.php';
 class GlobalStock {
     private $koneksi;
+    private $variantUnitsReady;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
+    }
+
+    public function hasVariantUnits() {
+        if ($this->variantUnitsReady === null) {
+            $columns = $this->koneksi->query('SHOW COLUMNS FROM global_stocks')->fetch_all(MYSQLI_ASSOC);
+            $names = array_column($columns, 'Field');
+            $this->variantUnitsReady = in_array('variant', $names, true) && in_array('unit_type', $names, true);
+        }
+        return $this->variantUnitsReady;
+    }
+
+    private function catalogColumns($alias, $prefix = '') {
+        return $this->hasVariantUnits()
+            ? "$alias.variant AS {$prefix}variant, $alias.unit_type AS {$prefix}unit_type"
+            : "$alias.size AS {$prefix}size";
+    }
+
+    private function catalogRows($rows, $prefix = '') {
+        foreach ($rows as &$row) {
+            $legacy = globalStockLegacyCatalog($row[$prefix . 'size'] ?? '');
+            $variant = trim((string)($row[$prefix . 'variant'] ?? $legacy['variant']));
+            $row[$prefix . 'variant'] = $variant === '-' ? '' : $variant;
+            $row[$prefix . 'unit_type'] = strtoupper(trim((string)($row[$prefix . 'unit_type'] ?? $legacy['unit_type']))) ?: 'PCS';
+            // Alias untuk aplikasi lama yang masih menampilkan size/item_size.
+            $row[$prefix . 'size'] = $row[$prefix . 'variant'] !== '' ? $row[$prefix . 'variant'] : $row[$prefix . 'unit_type'];
+        }
+        unset($row);
+        return $rows;
+    }
+
+    private function requireVariantUnits() {
+        if (!$this->hasVariantUnits()) throw new DomainException('Jalankan SQL migrasi varian dan satuan stok global terlebih dahulu.');
     }
 
     public function createGlobalStockCategory($data) {
@@ -47,18 +81,20 @@ class GlobalStock {
     }
 
     public function createGlobalStock($data) {
-        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (name, size, price, global_stock_category_id, store_id)
-            SELECT ?, ?, ?, id, ? FROM global_stock_categories WHERE id = ? AND store_id = ?");
-        $stmt->bind_param("sssiii", $data->name, $data->size, $data->price, $data->store_id, $data->global_stock_category_id, $data->store_id);
+        $this->requireVariantUnits();
+        $stmt = $this->koneksi->prepare("INSERT INTO global_stocks (name, variant, unit_type, price, global_stock_category_id, store_id)
+            SELECT ?, ?, ?, ?, id, ? FROM global_stock_categories WHERE id = ? AND store_id = ?");
+        $stmt->bind_param("ssssiii", $data->name, $data->variant, $data->unit_type, $data->price, $data->store_id, $data->global_stock_category_id, $data->store_id);
         $success = $stmt->execute() && $stmt->affected_rows === 1;
         $stmt->close();
         return $success;
     }
 
     public function updateGlobalStock($data) {
-        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET name = ?, size = ?, price = ?, global_stock_category_id = ?
+        $this->requireVariantUnits();
+        $stmt = $this->koneksi->prepare("UPDATE global_stocks SET name = ?, variant = ?, unit_type = ?, price = ?, global_stock_category_id = ?
             WHERE id = ? AND store_id = ? AND EXISTS (SELECT 1 FROM global_stock_categories WHERE id = ? AND store_id = ?)");
-        $stmt->bind_param("sssiiiii", $data->name, $data->size, $data->price, $data->category_id, $data->id, $data->store_id, $data->category_id, $data->store_id);
+        $stmt->bind_param("ssssiiiii", $data->name, $data->variant, $data->unit_type, $data->price, $data->category_id, $data->id, $data->store_id, $data->category_id, $data->store_id);
         $success = $stmt->execute();
         $stmt->close();
         return $success;
@@ -66,7 +102,8 @@ class GlobalStock {
 
     public function getGlobalStocksByStoreId($id, $store_id, $lock = false) {
         $locking = $lock ? ' FOR UPDATE' : '';
-        $stmt = $this->koneksi->prepare("SELECT gs.id, gs.name, gs.size, gs.price, gsc.name as cat_name
+        $catalog = $this->catalogColumns('gs');
+        $stmt = $this->koneksi->prepare("SELECT gs.id, gs.name, $catalog, gs.price, gsc.name as cat_name
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.id = ? AND gs.store_id = ?$locking");
@@ -74,7 +111,7 @@ class GlobalStock {
         $stmt->execute();
         $result = $stmt->get_result()->fetch_assoc();
         $stmt->close();
-        return $result;
+        return $result ? $this->catalogRows([$result])[0] : null;
     }
 
     public function getAvailableStores($store_id) {
@@ -87,8 +124,9 @@ class GlobalStock {
     }
 
     public function getOtherStoresStocks($store_id) {
+        $catalog = $this->catalogColumns('gs');
         $stmt = $this->koneksi->prepare("
-            SELECT gs.id, gs.store_id, gs.name, gs.size, gsc.name as category_name, gs.price
+            SELECT gs.id, gs.store_id, gs.name, $catalog, gsc.name as category_name, gs.price
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.store_id != ?
@@ -98,7 +136,7 @@ class GlobalStock {
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
-        return $result;
+        return $this->catalogRows($result);
     }
 
     private function monthRange($pattern) {
@@ -108,6 +146,7 @@ class GlobalStock {
 
     public function getDeliveries($store_id, $selected_month_param) {
         [$start, $end] = $this->monthRange($selected_month_param);
+        $catalog = $this->catalogColumns('gs_from', 'item_');
         $stmt = $this->koneksi->prepare("
             SELECT
                 d.id, d.qty, d.date,
@@ -115,7 +154,7 @@ class GlobalStock {
                 s_to.name AS to_store,
                 d.to_store_id,
                 gs_from.name AS item_name,
-                gs_from.size AS item_size,
+                $catalog,
                 gs_from.price,
                 d.store_id AS sender_id
             FROM global_stock_deliveries d
@@ -130,7 +169,7 @@ class GlobalStock {
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
-        return $result;
+        return $this->catalogRows($result, 'item_');
     }
 
     public function getCategories($store_id) {
@@ -148,8 +187,9 @@ class GlobalStock {
     }
 
     public function getStockByStoreId($store_id) {
+        $catalog = $this->catalogColumns('gs');
         $stmt = $this->koneksi->prepare("
-            SELECT gs.id, gs.store_id, gs.name, gs.size, gsc.name as category_name, gs.price
+            SELECT gs.id, gs.store_id, gs.name, $catalog, gsc.name as category_name, gs.price
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.store_id = ?
@@ -159,10 +199,11 @@ class GlobalStock {
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
-        return $result;
+        return $this->catalogRows($result);
     }
 
     public function getStocks($store_id) {
+        $variantColumn = $this->hasVariantUnits() ? 'gs.variant' : 'gs.size';
         $stmt = $this->koneksi->prepare("
             SELECT
                 gs.*,
@@ -171,13 +212,13 @@ class GlobalStock {
             JOIN global_stock_categories gsc
                 ON gsc.id = gs.global_stock_category_id
             WHERE gs.store_id = ?
-            ORDER BY gsc.name ASC, gs.name ASC, gs.size ASC
+            ORDER BY gsc.name ASC, gs.name ASC, $variantColumn ASC
         ");
         $stmt->bind_param("i", $store_id);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
-        return $result;
+        return $this->catalogRows($result);
     }
 
     public function getMonthlyValues($store_id, $selected_month) {
@@ -442,13 +483,13 @@ class GlobalStock {
     }
 
     public function getExportStocks($store_id) {
-        return $this->koneksi->query("
-            SELECT c.name as cat_name, s.name as item_name, s.size, s.price
-            FROM global_stocks s
-            JOIN global_stock_categories c ON s.global_stock_category_id = c.id
-            WHERE s.store_id = '$store_id'
-            ORDER BY c.name ASC, s.name ASC
-        ");
+        $catalog = $this->catalogColumns('s');
+        $stmt = $this->koneksi->prepare("SELECT c.name as cat_name, s.name as item_name, $catalog, s.price
+            FROM global_stocks s JOIN global_stock_categories c ON s.global_stock_category_id = c.id
+            WHERE s.store_id = ? ORDER BY c.name ASC, s.name ASC");
+        $stmt->bind_param('i', $store_id); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $this->catalogRows($rows);
     }
 
     public function findImportedCategory($store_id, $name) {
@@ -465,17 +506,21 @@ class GlobalStock {
         return $id;
     }
 
-    public function findImportedStock($store_id, $category_id, $name, $size) {
+    public function findImportedStock($store_id, $category_id, $name, $variant, $unit_type = null) {
+        $this->requireVariantUnits();
         $stmt = $this->koneksi->prepare("SELECT id, price FROM global_stocks WHERE store_id = ? AND global_stock_category_id = ?
-            AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(size, '')) = LOWER(?) ORDER BY id LIMIT 1");
-        $stmt->bind_param('iiss', $store_id, $category_id, $name, $size);
-        $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
-        return $row;
+            AND LOWER(name) = LOWER(?) AND LOWER(TRIM(COALESCE(variant, ''))) = LOWER(?)
+            AND (? IS NULL OR UPPER(TRIM(unit_type)) = ?) ORDER BY id LIMIT 2");
+        $stmt->bind_param('iissss', $store_id, $category_id, $name, $variant, $unit_type, $unit_type);
+        $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        if (count($rows) > 1) throw new DomainException('Ada beberapa barang dengan nama dan varian yang sama. Gunakan CSV terbaru dengan kolom Satuan dan rapikan barang ganda di Center.');
+        return $rows[0] ?? null;
     }
 
-    public function createImportedStock($store_id, $category_id, $name, $size, $price) {
-        $stmt = $this->koneksi->prepare('INSERT INTO global_stocks (store_id, global_stock_category_id, name, size, price) VALUES (?, ?, ?, ?, ?)');
-        $stmt->bind_param('iisss', $store_id, $category_id, $name, $size, $price);
+    public function createImportedStock($store_id, $category_id, $name, $variant, $unit_type, $price) {
+        $this->requireVariantUnits();
+        $stmt = $this->koneksi->prepare('INSERT INTO global_stocks (store_id, global_stock_category_id, name, variant, unit_type, price) VALUES (?, ?, ?, ?, ?, ?)');
+        $stmt->bind_param('iissss', $store_id, $category_id, $name, $variant, $unit_type, $price);
         $success = $stmt->execute(); $stmt->close();
         return $success;
     }

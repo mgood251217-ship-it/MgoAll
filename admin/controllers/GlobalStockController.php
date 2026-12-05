@@ -183,9 +183,11 @@ class GlobalStockController {
             if (!$item) throw new RuntimeException('Barang pengirim sudah tidak tersedia.');
 
             $to_global_stock_id = (int)$to_global_stock_id_input;
-            if (!$this->globalStockModel->getGlobalStocksByStoreId($to_global_stock_id, $to_store_id, true)) {
+            $destination = $this->globalStockModel->getGlobalStocksByStoreId($to_global_stock_id, $to_store_id, true);
+            if (!$destination) {
                 throw new RuntimeException('Barang tujuan sudah tidak tersedia.');
             }
+            if ($item['unit_type'] !== $destination['unit_type']) throw new DomainException('Satuan barang asal dan tujuan berbeda (' . $item['unit_type'] . ' dan ' . $destination['unit_type'] . '). Sesuaikan satuannya di Center terlebih dahulu.');
 
             if (!$this->globalStockModel->createDelivery($store_id, $to_store_id, $global_stock_id, $to_global_stock_id, $qty, $date)) {
                 throw new RuntimeException('Riwayat pengiriman gagal disimpan.');
