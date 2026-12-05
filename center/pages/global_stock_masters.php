@@ -59,9 +59,23 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
                 <div class="form-group"><label for="masterVariant">Varian</label><input id="masterVariant" name="variant" class="form-control" maxlength="255" value="<?= $escape($global['variant'] ?? '') ?>"></div>
                 <div class="form-group"><label for="masterUnit">Satuan</label><select id="masterUnit" name="unit_type" class="form-control"><?php foreach ($units as $unit): ?><option value="<?= $escape($unit) ?>" <?= $unit === ($global['unit_type'] ?? 'PCS') ? 'selected' : '' ?>><?= $escape($unit) ?></option><?php endforeach; ?></select></div>
                 <div class="form-group"><label for="masterPrice">Harga Acuan</label><input id="masterPrice" type="number" name="price" min="0" max="9999999999999.99" step="0.01" class="form-control" value="<?= $escape($global['price'] ?? 0) ?>" required></div>
+                <?php if ($global): ?><div class="form-group stock-master-save-scope">
+                    <label class="d-block"><input type="radio" name="save_scope" value="global" checked> Ubah barang global ini saja</label>
+                    <label class="d-block mt-2"><input type="radio" name="save_scope" value="linked"> Ubah juga barang cabang yang terhubung</label>
+                    <fieldset id="stockMasterLinkedFields" class="mt-3" aria-label="Kolom untuk barang cabang" hidden disabled>
+                        <p>Centang kolom yang ingin diterapkan ke semua cabang untuk barang/varian ini.</p>
+                        <div class="d-flex flex-wrap gap-3">
+                            <label><input type="checkbox" name="linked_fields[]" value="name" checked> Nama</label>
+                            <label><input type="checkbox" name="linked_fields[]" value="variant"> Varian</label>
+                            <label><input type="checkbox" name="linked_fields[]" value="category"> Kategori</label>
+                            <label><input type="checkbox" name="linked_fields[]" value="unit_type"> Satuan</label>
+                            <label><input type="checkbox" name="linked_fields[]" value="price"> Harga</label>
+                        </div>
+                        <small class="text-muted d-block mt-2">Penggantian satuan mempertahankan angka stok masing-masing cabang.</small>
+                    </fieldset>
+                </div><?php endif; ?>
                 <button type="submit" class="btn-primary-custom">Simpan</button><?php if ($global): ?><a class="btn-secondary-custom" href="<?= $url() ?>">Batal</a><?php endif; ?>
             </form>
-            <p class="text-muted mt-3 mb-0">Perubahan master tidak mengganti nama, harga, atau saldo barang cabang yang sudah ada.</p>
         </details>
         <details class="filter-card mb-3"><summary>Tambah Kategori Global</summary><form method="post" action="<?= $escape($action) ?>" class="filter-form mt-3"><?php $hidden('category'); ?><div class="form-group"><label for="masterNewCategory">Nama Kategori</label><input id="masterNewCategory" name="name" class="form-control" maxlength="255" required></div><button type="submit" class="btn-primary-custom">Tambah</button></form></details>
         <?php foreach ($data['groups'] as $categoryId => $group): ?>
@@ -118,5 +132,16 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
         })();
         </script>
     <?php endif; ?>
-    <script>document.querySelectorAll('form[method="post"]').forEach(form => form.addEventListener('submit', () => form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; })));</script>
+    <script>
+    (() => {
+        const fields = document.getElementById('stockMasterLinkedFields');
+        if (fields) {
+            const form = fields.closest('form');
+            const updateScope = () => { const linked = form.elements.save_scope.value === 'linked'; fields.hidden = !linked; fields.disabled = !linked; };
+            form.querySelectorAll('[name="save_scope"]').forEach(input => input.addEventListener('change', updateScope));
+            updateScope();
+        }
+        document.querySelectorAll('form[method="post"]').forEach(form => form.addEventListener('submit', () => form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; })));
+    })();
+    </script>
 <?php endif; ?>

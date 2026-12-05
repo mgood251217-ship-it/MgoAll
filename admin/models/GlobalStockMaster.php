@@ -83,6 +83,19 @@ class GlobalStockMaster {
         return (bool)$this->rows('SELECT id FROM global_stocks WHERE global_stock_master_id = ? AND UPPER(TRIM(unit_type)) <> ? LIMIT 1', 'is', [$master, $unit]);
     }
 
+    public function linkedItems($master) {
+        return $this->rows('SELECT id, store_id FROM global_stocks WHERE global_stock_master_id = ? ORDER BY store_id, id', 'i', [$master]);
+    }
+
+    public function updateLinkedItem($id, $store, $master, $changes) {
+        $allowed = ['name', 'variant', 'unit_type', 'price', 'global_stock_category_id'];
+        if (!$changes || array_diff(array_keys($changes), $allowed)) throw new InvalidArgumentException('Kolom barang cabang tidak valid.');
+        $sets = implode(', ', array_map(fn($column) => "$column = ?", array_keys($changes)));
+        $stmt = $this->statement("UPDATE global_stocks SET $sets WHERE id = ? AND store_id = ? AND global_stock_master_id = ?",
+            str_repeat('s', count($changes)) . 'iii', array_merge(array_values($changes), [$id, $store, $master]));
+        $stmt->close();
+    }
+
     public function deleteItem($id) {
         if ($this->rows('SELECT id FROM global_stocks WHERE global_stock_master_id = ? LIMIT 1', 'i', [$id])) throw new DomainException('Barang global masih terhubung dengan barang cabang.');
         $stmt = $this->statement('DELETE FROM global_stock_masters WHERE id = ?', 'i', [$id]); $stmt->close();
