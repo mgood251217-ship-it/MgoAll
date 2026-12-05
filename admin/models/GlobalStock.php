@@ -3,6 +3,7 @@ require_once __DIR__ . '/../functions/globalStockCatalog.php';
 class GlobalStock {
     private $koneksi;
     private $variantUnitsReady;
+    private $openingAdjustmentsReady;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
@@ -15,6 +16,14 @@ class GlobalStock {
             $this->variantUnitsReady = in_array('variant', $names, true) && in_array('unit_type', $names, true);
         }
         return $this->variantUnitsReady;
+    }
+
+    public function hasOpeningAdjustments() {
+        if ($this->openingAdjustmentsReady === null) {
+            $columns = $this->koneksi->query('SHOW COLUMNS FROM global_stock_monthly_values')->fetch_all(MYSQLI_ASSOC);
+            $this->openingAdjustmentsReady = in_array('opening_adjustment', array_column($columns, 'Field'), true);
+        }
+        return $this->openingAdjustmentsReady;
     }
 
     private function catalogColumns($alias, $prefix = '') {
@@ -439,7 +448,8 @@ class GlobalStock {
     }
 
     public function getMonthlyValuesFrom($stock_id, $store_id, $month) {
-        $stmt = $this->koneksi->prepare("SELECT id, month_year, initial_stock FROM global_stock_monthly_values WHERE global_stock_id = ? AND store_id = ? AND month_year >= ? ORDER BY month_year ASC");
+        $adjustment = $this->hasOpeningAdjustments() ? 'opening_adjustment' : '0 AS opening_adjustment';
+        $stmt = $this->koneksi->prepare("SELECT id, month_year, initial_stock, $adjustment FROM global_stock_monthly_values WHERE global_stock_id = ? AND store_id = ? AND month_year >= ? ORDER BY month_year ASC");
         $stmt->bind_param("iss", $stock_id, $store_id, $month);
         $stmt->execute();
         $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -480,6 +490,100 @@ class GlobalStock {
         $result = $stmt->execute();
         $stmt->close();
         return $result;
+    }
+
+    public function lockMigrationStocks($store, $ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->koneksi->prepare("SELECT gs.* FROM global_stocks gs
+            JOIN global_stock_categories c ON c.id = gs.global_stock_category_id AND c.store_id = gs.store_id
+            WHERE gs.store_id = ? AND gs.id IN ($marks) ORDER BY gs.id FOR UPDATE");
+        $params = array_merge([$store], $ids);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $this->catalogRows($rows);
+    }
+
+    public function hasForeignMigrationHistory($store, $ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->koneksi->prepare("SELECT 1 FROM global_stock_daily_values WHERE store_id <> ? AND global_stock_id IN ($marks)
+            UNION ALL SELECT 1 FROM global_stock_monthly_values WHERE store_id <> ? AND global_stock_id IN ($marks)
+            UNION ALL SELECT 1 FROM global_stock_deliveries WHERE (store_id <> ? AND global_stock_id IN ($marks))
+                OR (to_store_id <> ? AND to_global_stock_id IN ($marks)) LIMIT 1");
+        $params = array_merge([$store], $ids, [$store], $ids, [$store], $ids, [$store], $ids);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params); $stmt->execute();
+        $used = $stmt->get_result()->num_rows > 0; $stmt->close();
+        return $used;
+    }
+
+    public function getMigrationDailyTotals($store, $ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->koneksi->prepare("SELECT global_stock_id, date, SUM(CAST(stock_in AS DECIMAL(18,4))) AS stock_in,
+            SUM(CAST(stock_out AS DECIMAL(18,4))) AS stock_out FROM global_stock_daily_values
+            WHERE store_id = ? AND global_stock_id IN ($marks) GROUP BY global_stock_id, date ORDER BY date, global_stock_id");
+        $params = array_merge([$store], $ids);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
+    }
+
+    public function getMigrationMonthlyRows($store, $ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->koneksi->prepare("SELECT global_stock_id, month_year, initial_stock, final_stock, opening_adjustment FROM global_stock_monthly_values
+            WHERE store_id = ? AND global_stock_id IN ($marks) ORDER BY month_year, id");
+        $params = array_merge([$store], $ids);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
+    }
+
+    public function lockMigrationDeliveries($store, $ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->koneksi->prepare("SELECT id, store_id, to_store_id FROM global_stock_deliveries
+            WHERE (store_id = ? AND global_stock_id IN ($marks)) OR (to_store_id = ? AND to_global_stock_id IN ($marks)) ORDER BY id FOR UPDATE");
+        $params = array_merge([$store], $ids, [$store], $ids);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
+    }
+
+    public function replaceMigrationHistory($store, $ids, $target, $daily, $monthly) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        foreach (['global_stock_daily_values', 'global_stock_monthly_values'] as $table) {
+            $stmt = $this->koneksi->prepare("DELETE FROM $table WHERE store_id = ? AND global_stock_id IN ($marks)");
+            $params = array_merge([$store], $ids); $stmt->bind_param(str_repeat('i', count($params)), ...$params);
+            $saved = $stmt->execute(); $stmt->close();
+            if (!$saved) return false;
+        }
+        foreach ($daily as $date => $values) {
+            if (!$this->createDailyStock($target, $store, $values['in'], $values['out'], $date)) return false;
+        }
+        foreach ($monthly as $month => $values) {
+            $stmt = $this->koneksi->prepare('INSERT INTO global_stock_monthly_values (global_stock_id, store_id, month_year, initial_stock, final_stock, opening_adjustment) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('iissss', $target, $store, $month, $values['initial'], $values['final'], $values['adjustment']);
+            $saved = $stmt->execute(); $stmt->close();
+            if (!$saved) return false;
+        }
+        return true;
+    }
+
+    public function moveMigrationDeliveries($store, $sources, $target) {
+        $marks = implode(',', array_fill(0, count($sources), '?'));
+        $stmt = $this->koneksi->prepare("UPDATE global_stock_deliveries SET
+            global_stock_id = CASE WHEN store_id = ? AND global_stock_id IN ($marks) THEN ? ELSE global_stock_id END,
+            to_global_stock_id = CASE WHEN to_store_id = ? AND to_global_stock_id IN ($marks) THEN ? ELSE to_global_stock_id END
+            WHERE (store_id = ? AND global_stock_id IN ($marks)) OR (to_store_id = ? AND to_global_stock_id IN ($marks))");
+        $params = array_merge([$store], $sources, [$target, $store], $sources, [$target, $store], $sources, [$store], $sources);
+        $stmt->bind_param(str_repeat('i', count($params)), ...$params);
+        $saved = $stmt->execute(); $stmt->close();
+        return $saved;
+    }
+
+    public function deleteMigrationSources($store, $sources) {
+        $marks = implode(',', array_fill(0, count($sources), '?'));
+        $stmt = $this->koneksi->prepare("DELETE FROM global_stocks WHERE store_id = ? AND id IN ($marks)");
+        $params = array_merge([$store], $sources); $stmt->bind_param(str_repeat('i', count($params)), ...$params);
+        $saved = $stmt->execute() && $stmt->affected_rows === count($sources); $stmt->close();
+        return $saved;
     }
 
     public function getExportStocks($store_id) {
