@@ -124,7 +124,9 @@ class GlobalProductController {
             }
         }
 
-        return compact('provisionRecipes', 'importSource', 'importDuplicate', 'variantChoices', 'variantSales', 'linkedCount', 'productCount', 'linkedSummary', 'stockTrackingReady', 'globalStockTrackingReady', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
+        $catalogSummary = $tab === 'prices' && ($_GET['modal_only'] ?? '') !== '1'
+            ? array_column($this->model->catalogSummary(array_column($globalOptions, 'id')), null, 'id') : [];
+        return compact('catalogSummary', 'provisionRecipes', 'importSource', 'importDuplicate', 'variantChoices', 'variantSales', 'linkedCount', 'productCount', 'linkedSummary', 'stockTrackingReady', 'globalStockTrackingReady', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
             'products', 'localOptions', 'localCategories', 'localCategory', 'localVariants', 'selected', 'local', 'globalId', 'store', 'product', 'tab');
     }
 
