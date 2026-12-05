@@ -38,6 +38,23 @@ $hidden = function ($except = []) use ($filters, $escape) {
 };
 $creating = !$global && ($_GET['create'] ?? '') === '1';
 $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', 'missing' => 'Master tidak tersedia'];
+
+$modalStart = function ($id, $title, $formId, $command, $size = 'lg') use ($escape, $action, $csrf) { ?>
+<div class="modal fade global-product-modal" id="<?= $escape($id) ?>" tabindex="-1" aria-labelledby="<?= $escape($id) ?>Title" aria-hidden="true">
+    <div class="modal-dialog modal-<?= $escape($size) ?> modal-dialog-centered modal-dialog-scrollable">
+        <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="<?= $escape($formId) ?>">
+            <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="<?= $escape($command) ?>">
+            <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="<?= $escape($id) ?>Title"><?= $escape($title) ?></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+            <div class="modal-body modal-body-custom">
+<?php };
+$modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) { ?>
+            </div>
+            <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom" <?= $buttonId !== '' ? 'id="' . $escape($buttonId) . '"' : '' ?> <?= $disabled ? 'disabled' : '' ?>><?= $escape($label) ?></button></div>
+        </form>
+    </div>
+</div>
+<?php };
+
 ?>
 <div class="page-header"><h2>Produk Global</h2></div>
 <?php foreach (['success', 'error'] as $type): ?>
@@ -80,14 +97,44 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
 
     <?php endif; ?>
 
+
     <?php if ($data['tab'] === 'prices'): ?>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+<button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="new">Tambah Produk Global</button>
+            <?php if ($global): ?>
+<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="edit">Edit Produk</button>
+<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalPricesModal" >Atur Maklun &amp; Kegagalan</button>
+<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalProvisionModal" >Kelola Varian / Tambah ke Cabang</button>
+                <?php if ($data['variants']): ?>
+<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalVariantSaleModal" >Harga Jual Varian</button>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
         <?php if ($global): ?>
-            <details class="filter-card">
-                <summary>Kelola Produk / Varian</summary>
-                <p class="mt-3">Produk yang belum ada dibuat dengan stok awal 0. Produk dan varian lama yang cocok dihubungkan; harga serta stoknya tetap.</p>
-                <form method="post" action="<?= $escape($action) ?>" id="globalProvisionForm">
+            <div class="filter-card">
+                <h3><?= $escape($global['name']) ?></h3>
+                <p><?= $escape(($global['category'] ?: 'Tanpa Kategori') . ' / ' . $global['unit_type']) ?> / <?= tracksStock($global) ? 'Stok terbatas' : 'Tanpa batas' ?></p>
+                <p><?= (int)$data['linkedSummary']['products'] ?> produk / <?= (int)$data['linkedSummary']['stores'] ?> cabang terhubung.</p>
+                <div class="d-flex flex-wrap gap-4"><span>Maklun: <strong><?= format_rupiah($global['maklun_price']) ?></strong></span><?php if ($data['failureReady']): ?><span>Kegagalan: <strong><?= format_rupiah($global['failed_price']) ?></strong></span><?php endif; ?></div>
+                <?php if ($data['variants']): ?>
+                    <div class="table-scroll mt-3"><table class="table-modern">
+                        <thead><tr><th>Varian</th><th>Maklun</th><th>Kegagalan</th><th>Harga jual</th><th>Terhubung</th><th>Aksi</th></tr></thead>
+                        <tbody><?php foreach ($data['variants'] as $variant): ?>
+                            <?php $sales = $data['variantSales'][$variant['id']] ?? null; $samePrice = $sales && (string)$sales['min_price'] === (string)$sales['max_price']; ?>
+                            <tr><td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
+                                <td><?= format_rupiah($variant['maklun_price'] ?? $global['maklun_price']) ?></td>
+                                <td><?= $data['variantFailureReady'] ? format_rupiah($variant['failed_price'] ?? $global['failed_price']) : '-' ?></td>
+                                <td><?= $sales ? $escape(format_rupiah($sales['min_price']) . ($samePrice ? '' : ' - ' . format_rupiah($sales['max_price']))) : '-' ?></td>
+                                <td><?= $sales ? (int)$sales['variant_count'] . ' varian / ' . (int)$sales['store_count'] . ' cabang' : 'Belum terhubung' ?></td>
+                                <td><button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#globalProvisionModal" data-global-mode="edit" data-global-variant="<?= (int)$variant['id'] ?>">Edit</button></td>
+                            </tr>
+                        <?php endforeach; ?></tbody>
+                    </table></div>
+                <?php endif; ?>
+            </div>
+<?php $modalStart('globalProvisionModal', 'Kelola Produk / Varian', 'globalProvisionForm', 'provide_all', 'xl'); ?>
                     <?php $hidden(); ?>
-                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="provide_all">
+
                     <div class="d-flex flex-wrap gap-3 mb-3">
                         <label><input type="radio" name="provide_mode" value="existing" checked> Produk / varian yang sudah ada</label>
                         <label><input type="radio" name="provide_mode" value="new"> Varian baru</label>
@@ -194,16 +241,13 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     </table></div>
                     <?php endif; ?>
                     </fieldset>
-                    <button type="submit" class="btn-primary-custom">Tambahkan ke Semua Cabang</button>
-                </form>
-            </details>
-            <div class="filter-card">
-                <h3><?= $escape($global['name']) ?></h3>
-                <p><?= $escape(($global['category'] ?: 'Tanpa Kategori') . ' / ' . $global['unit_type']) ?></p>
-                <form method="post" action="<?= $escape($action) ?>">
+
+
+<?php $modalEnd('Tambahkan ke Semua Cabang', '', false); ?>
+<?php $modalStart('globalPricesModal', 'Tarif Maklun & Kegagalan', 'globalPricesForm', 'prices', 'xl'); ?>
                     <?php $hidden(); ?>
-                    <input type="hidden" name="csrf" value="<?= $csrf ?>">
-                    <input type="hidden" name="command" value="prices">
+
+
                     <div class="filter-form mb-3">
                         <div class="form-group" style="flex:1">
                             <label for="globalMaklunPrice">Harga maklun per <?= $escape($global['unit_type']) ?></label>
@@ -244,16 +288,14 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                             </table>
                         </div>
                     <?php endif; ?>
-                    <button type="submit" class="btn-primary-custom">Simpan Harga</button>
-                </form>
-            </div>
-            <?php if ($data['variants']): ?>
-                <details class="filter-card">
-                    <summary>Harga Jual Varian Semua Cabang</summary>
-                    <p class="mt-3">Centang varian yang harganya ingin disamakan. Harga baru diterapkan ke seluruh varian cabang yang terhubung.</p>
-                    <form method="post" action="<?= $escape($action) ?>" id="globalVariantSaleForm">
+
+
+<?php $modalEnd('Simpan Harga', '', false); ?>
+<?php if ($data['variants']): ?>
+<?php $modalStart('globalVariantSaleModal', 'Harga Jual Varian Semua Cabang', 'globalVariantSaleForm', 'variant_sale_prices', 'xl'); ?>
+<p>Centang varian yang harganya ingin diterapkan ke seluruh cabang yang terhubung.</p>
                         <?php $hidden(); ?>
-                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="variant_sale_prices">
+
                         <div class="table-scroll mb-3"><table class="table-modern">
                             <thead><tr><th>Ubah</th><th>Varian</th><th>Harga saat ini</th><th>Terhubung</th><th>Harga baru</th></tr></thead>
                             <tbody>
@@ -269,20 +311,15 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                             <?php endforeach; ?>
                             </tbody>
                         </table></div>
-                        <button type="submit" class="btn-primary-custom" id="saveGlobalVariantSales" disabled>Terapkan Harga ke Semua Cabang</button>
-                    </form>
-                </details>
-            <?php endif; ?>
-        <?php elseif (!$creating): ?>
-            <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun dan harga kegagalan.</div>
-        <?php endif; ?>
-        <details class="filter-card" <?= $creating ? 'open' : '' ?>>
-            <summary><?= $creating ? 'Tambah Produk Global' : 'Kelola Data Produk Global' ?></summary>
-            <p class="mt-3">Bagian ini untuk mengubah identitas master atau menambah produk global.</p>
-            <?php if ($global || $creating): ?>
-                <form method="post" action="<?= $escape($action) ?>">
+
+
+<?php $modalEnd('Terapkan Harga ke Semua Cabang', 'saveGlobalVariantSales', true); ?>
+<?php endif; ?>
+
+        <?php else: ?><div class="filter-card">Pilih kategori dan produk untuk melihat data atau mengelolanya.</div><?php endif; ?>
+<?php $modalStart('globalProductDataModal', 'Data Produk Global', 'globalProductDataForm', 'save', 'lg'); ?>
                     <?php $hidden(); ?>
-                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="save">
+
                     <div class="filter-form mb-3">
                         <div class="form-group" style="flex:2"><label for="globalName">Nama produk</label><input id="globalName" name="name" class="form-control" value="<?= $escape($global['name'] ?? '') ?>" maxlength="255" required></div>
                         <div class="form-group"><label for="globalCategory">Kategori</label><input id="globalCategory" name="category" class="form-control" value="<?= $escape($global['category'] ?? $data['category']) ?>" maxlength="255"></div>
@@ -318,11 +355,9 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                             </div>
                         </fieldset>
                     <?php endif; ?>
-                    <button class="btn-secondary-custom" type="submit">Simpan Data Produk</button>
-                </form>
-            <?php endif; ?>
-            <?php if (!$creating): ?><a class="btn-secondary-custom mt-3" href="<?= $url(['global_id' => 0, 'create' => 1]) ?>">Tambah Produk Global</a><?php endif; ?>
-        </details>
+
+
+<?php $modalEnd('Simpan Data Produk', '', false); ?>
     <?php elseif ($data['tab'] === 'import'): ?>
         <div class="filter-card">
             <h3>Ambil Produk dari Toko</h3>
@@ -367,13 +402,16 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     <a class="btn-secondary-custom" href="<?= $url(['tab' => 'links', 'global_id' => $data['importDuplicate']['id'], 'global_category' => $data['importDuplicate']['category']]) ?>">Hubungkan ke Produk Global Ini</a>
                 <?php elseif (!$data['globalStockTrackingReady']): ?><p>Siapkan pengaturan kelola stok produk global terlebih dahulu.</p>
                 <?php else: ?>
-                    <form method="post" action="<?= $escape($action) ?>">
-                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="import_product">
+                    <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalImportModal" >Tambahkan Produk dan Varian ke Global</button>
+<?php $modalStart('globalImportModal', 'Ambil Produk dari Toko', 'globalImportForm', 'import_product', 'lg'); ?>
+<p><strong><?= $escape($source['name']) ?></strong></p><p>Produk dan variannya diambil ke master global. Tarif maklun dan kegagalan dimulai dari 0.</p>
+
                         <input type="hidden" name="tab" value="import"><input type="hidden" name="global_id" value="0">
                         <input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>"><input type="hidden" name="product_id" value="<?= (int)$data['product'] ?>">
                         <input type="hidden" name="local_category" value="<?= $escape($data['localCategory']) ?>">
-                        <button type="submit" class="btn-primary-custom">Tambahkan Produk dan Varian ke Global</button>
-                    </form>
+
+
+<?php $modalEnd('Tambahkan ke Global', '', false); ?>
                 <?php endif; ?>
             </div>
         <?php endif; ?>
@@ -414,9 +452,10 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                     <?php if ($currentGlobal !== null): ?><br>Produk global: <strong><?= $escape($currentGlobal) ?></strong><?php endif; ?>
                 </p>
                 <?php if ($global): ?>
-                    <form method="post" action="<?= $escape($action) ?>">
+                    <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalLinkModal" >Atur Hubungan</button>
+<?php $modalStart('globalLinkModal', 'Atur Hubungan Produk Global', 'globalProductLinkForm', 'link', 'lg'); ?>
                         <?php $hidden(); ?>
-                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link">
+
                         <p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= $escape($global['unit_type']) ?>).</p>
                         <?php if ($data['localVariants']): ?>
                             <div class="table-scroll mb-3"><table class="table-modern">
@@ -431,29 +470,32 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
                                 </tbody>
                             </table></div>
                         <?php endif; ?>
-                        <button class="btn-primary-custom" type="submit">Simpan Hubungan</button>
-                    </form>
+
+
+<?php $modalEnd('Simpan Hubungan', '', false); ?>
                 <?php else: ?><p>Pilih produk global tujuan di atas.</p><?php endif; ?>
                 <?php if ($currentGlobal !== null): ?>
-                    <form method="post" action="<?= $escape($action) ?>" class="mt-3">
+                    <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalUnlinkModal" >Lepaskan Hubungan</button>
+<?php $modalStart('globalUnlinkModal', 'Lepaskan Hubungan Produk', 'globalProductUnlinkForm', 'link', 'lg'); ?>
+<p>Lepaskan hubungan produk <strong><?= $escape($data['local']['name']) ?></strong> dari master global?</p>
                         <?php $hidden(['global_id']); ?>
-                        <input type="hidden" name="global_id" value="0"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="link">
-                        <button class="btn-secondary-custom" type="submit">Lepaskan Hubungan</button>
-                    </form>
+                        <input type="hidden" name="global_id" value="0">
+
+
+<?php $modalEnd('Lepaskan Hubungan', '', false); ?>
                 <?php endif; ?>
             <?php endif; ?>
         </div>
         <?php if ($data['store']): ?>
-            <details class="filter-card">
-                <summary>Hubungkan Nama yang Sama</summary>
-                <form method="post" action="<?= $escape($action) ?>" class="mt-3">
+<button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalMatchModal" >Hubungkan Nama yang Sama</button>
+<?php $modalStart('globalMatchModal', 'Hubungkan Nama yang Sama', 'globalProductMatchForm', 'match', 'lg'); ?>
                     <?php $hidden(); ?>
-                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="match">
+
                     <p>Produk yang belum terhubung dicocokkan berdasarkan nama, kategori, dan satuan. Varian yang sama ikut dihubungkan.</p>
                     <label class="d-block mb-3"><input type="checkbox" name="all_stores" value="1"> Terapkan ke semua cabang</label>
-                    <button class="btn-secondary-custom" type="submit">Hubungkan Nama yang Sama</button>
-                </form>
-            </details>
+
+
+<?php $modalEnd('Hubungkan', '', false); ?>
         <?php endif; ?>
     <?php endif; ?>
 <?php endif; ?>
@@ -559,7 +601,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     });
     form.addEventListener('submit', event => {
         if (form.dataset.busy) { event.preventDefault(); return; }
-        form.dataset.busy = '1'; submit.disabled = true; submit.textContent = 'Menambahkan...';
+        form.dataset.busy = '1'; submit.disabled = true; submit.textContent = 'Menyimpan...';
     });
     update();
 })();
@@ -647,5 +689,50 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
         else addRow();
     });
     addRow();
+})();
+</script>
+<script>
+(() => {
+    const globalProduct = <?= json_encode($global, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    document.querySelectorAll('.global-product-modal').forEach(modal => {
+        document.body.append(modal);
+        const form = modal.querySelector('form'), submit = form.querySelector('[type="submit"]');
+        const submitLabel = submit.textContent;
+        const recipes = [...form.querySelectorAll('[data-provide-recipes]')].map(list => ({ list, html: list.innerHTML }));
+        modal.addEventListener('show.bs.modal', event => {
+            for (const { list, html } of recipes) { list.innerHTML = html; delete list.dataset.sequence; }
+            form.reset(); delete form.dataset.busy; submit.textContent = submitLabel; submit.disabled = false;
+            if (form.id === 'globalProvisionForm') {
+                const mode = event.relatedTarget?.dataset.globalMode || 'existing';
+                const control = form.querySelector(`[name="provide_mode"][value="${mode}"]`) || form.querySelector('[name="provide_mode"][value="existing"]');
+                control.checked = true;
+                form.elements.edit_variant_id.value = event.relatedTarget?.dataset.globalVariant || '';
+                control.dispatchEvent(new Event('change', { bubbles: true }));
+            } else if (form.id === 'globalVariantSaleForm') {
+                form.dispatchEvent(new Event('change'));
+            } else if (form.id === 'globalProductDataForm') {
+                const editing = event.relatedTarget?.dataset.globalProductMode === 'edit' && globalProduct;
+                form.elements.global_id.value = editing ? globalProduct.id : 0;
+                form.elements.name.value = editing ? globalProduct.name : '';
+                form.elements.category.value = editing ? globalProduct.category : <?= json_encode($data['category'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                form.elements.unit_type.value = editing ? globalProduct.unit_type : 'PCS';
+                form.elements.track_stock.value = editing ? String(globalProduct.track_stock ?? 1) : '1';
+                document.getElementById('globalProductDataModalTitle').textContent = editing ? 'Edit Produk Global' : 'Tambah Produk Global';
+                const scope = document.getElementById('globalSaveScope');
+                if (scope) {
+                    scope.hidden = !editing;
+                    scope.querySelectorAll('input').forEach(input => { input.disabled = !editing; });
+                    scope.dispatchEvent(new Event('change'));
+                }
+            }
+        });
+        if (form.id !== 'globalProvisionForm') form.addEventListener('submit', event => {
+            if (form.dataset.busy || !form.reportValidity()) { event.preventDefault(); return; }
+            form.dataset.busy = '1'; submit.disabled = true;
+        });
+    });
+    <?php if ($creating && $data['ready'] && $data['tab'] === 'prices'): ?>
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('globalProductDataModal')).show();
+    <?php endif; ?>
 })();
 </script>
