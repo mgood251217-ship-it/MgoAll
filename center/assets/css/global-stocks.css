@@ -87,3 +87,4 @@
 .stock-master-table th, .stock-master-table td { padding: 10px 12px; }
 .stock-master-table .stock-master-product { vertical-align: top; background: transparent; color: var(--color-text); text-transform: none; letter-spacing: 0; }
 .stock-master-table .stock-master-product-group + .stock-master-product-group { border-top: 2px solid var(--color-border); }
+.stock-master-save-scope { flex-basis: 100%; }

@@ -105,6 +105,30 @@ class GlobalStockMasterController {
         return ['stores' => $changed, 'linked' => $linked, 'ambiguous' => $ambiguous];
     }
 
+    private function applyToLinked($id, $data, $categoryName, $fields, $stores) {
+        $stock = new GlobalStock($this->db); $changed = []; $count = 0;
+        $values = array_intersect_key($data, array_flip(array_intersect($fields, ['name', 'variant', 'unit_type', 'price'])));
+        foreach ($this->model->linkedItems($id) as $row) {
+            $store = (int)$row['store_id'];
+            if (!isset($stores[$store])) throw new DomainException('Ada barang terhubung pada toko yang tidak tersedia.');
+            $changes = $values;
+            if (in_array('category', $fields, true)) {
+                $category = null;
+                foreach ($stock->getCategories($store) as $localCategory) {
+                    if ($this->text($localCategory['name']) === $this->text($categoryName)) { $category = $localCategory['id']; break; }
+                }
+                if (!$category) {
+                    if (!$stock->createGlobalStockCategory((object)['name' => $categoryName, 'store_id' => $store])) throw new RuntimeException('Kategori cabang gagal dibuat.');
+                    $category = $this->db->insert_id;
+                }
+                $changes['global_stock_category_id'] = $category;
+            }
+            $this->model->updateLinkedItem($row['id'], $store, $id, $changes);
+            $changed[$store] = true; $count++;
+        }
+        return ['stores' => $changed, 'count' => $count];
+    }
+
     public function execute($input) {
         if (!$this->canView()) throw new DomainException('Halaman ini hanya untuk akun dengan akses ALL.');
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_string($input['csrf'] ?? null) || empty($_SESSION['stock_master_csrf']) || !hash_equals($_SESSION['stock_master_csrf'], $input['csrf'])) throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
@@ -126,18 +150,31 @@ class GlobalStockMasterController {
                 $this->model->addCategory($name, $key); $message = 'Kategori global ditambahkan.';
             } elseif ($command === 'item') {
                 $id = $this->integer($input['id'] ?? 0); $category = $this->integer($input['category_id'] ?? null, 1);
-                if (!in_array($category, array_column($this->model->categories(), 'id'))) throw new DomainException('Kategori global tidak tersedia.');
+                $categories = array_column($this->model->categories(), null, 'id');
+                if (!isset($categories[$category])) throw new DomainException('Kategori global tidak tersedia.');
                 $existing = $id ? $this->model->find($id) : null;
                 if ($id && !$existing) throw new DomainException('Barang global tidak tersedia.');
+                $scope = $input['save_scope'] ?? 'global';
+                if (!in_array($scope, ['global', 'linked'], true)) throw new InvalidArgumentException('Pilihan penerapan tidak valid.');
+                $fields = $scope === 'linked' ? ($input['linked_fields'] ?? []) : [];
+                $allowed = ['name', 'variant', 'category', 'unit_type', 'price'];
+                if (!is_array($fields) || array_filter($fields, fn($field) => !is_string($field) || !in_array($field, $allowed, true))) throw new InvalidArgumentException('Pilihan kolom barang tidak valid.');
+                if ($scope === 'linked' && (!$id || !$fields)) throw new InvalidArgumentException('Pilih minimal satu kolom untuk barang cabang yang terhubung.');
                 $name = $this->field($input, 'name'); $variant = $this->field($input, 'variant', false);
                 if ($variant === '-') $variant = '';
                 $unit = $this->text($this->field($input, 'unit_type')); $price = moneyInputDecimal($input['price'] ?? '0');
                 if (strlen($unit) > 32 || $price === null || moneyCents($price) < 0) throw new InvalidArgumentException('Satuan atau harga tidak valid.');
-                if ($id && $this->model->hasDifferentUnit($id, $unit)) throw new DomainException('Satuan berbeda dengan barang cabang yang terhubung. Lepaskan hubungan terlebih dahulu untuk mengganti satuan.');
+                if ($id && !in_array('unit_type', $fields, true) && $this->model->hasDifferentUnit($id, $unit)) throw new DomainException('Untuk mengganti satuan, pilih Ubah juga barang cabang yang terhubung dan centang Satuan.');
                 $key = $this->identity($category, $name, $variant, $unit);
                 foreach ($this->model->all() as $row) if ($row['identity_key'] === $key && (int)$row['id'] !== $id) throw new DomainException('Barang global dengan kategori, nama, varian, dan satuan tersebut sudah ada.');
-                $id = $this->model->saveItem(['category_id' => $category, 'name' => $name, 'variant' => $variant, 'unit_type' => $unit, 'price' => $price, 'identity_key' => $key], $id);
+                $data = ['category_id' => $category, 'name' => $name, 'variant' => $variant, 'unit_type' => $unit, 'price' => $price, 'identity_key' => $key];
+                $id = $this->model->saveItem($data, $id);
                 $message = 'Barang global disimpan.';
+                if ($scope === 'linked') {
+                    $result = $this->applyToLinked($id, $data, $categories[$category]['name'], $fields, $stores);
+                    $changed = $result['stores'];
+                    $message .= ' Kolom terpilih diterapkan ke ' . $result['count'] . ' barang di ' . count($changed) . ' cabang.';
+                }
             } elseif ($command === 'delete') {
                 $this->model->deleteItem($this->integer($input['id'] ?? null, 1)); $message = 'Barang global dihapus.';
             } else {
