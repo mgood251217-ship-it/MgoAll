@@ -5,7 +5,7 @@ class FailureReason {
     public function __construct($db) { $this->db = $db; }
 
     public function getAll() {
-        return $this->db->query('SELECT failure_reason_id, type, name FROM failure_reasons ORDER BY type, name')->fetch_all(MYSQLI_ASSOC);
+        return $this->db->query("SELECT failure_reason_id, type, name FROM failure_reasons WHERE type IN ('design', 'print', 'finishing') ORDER BY type, name")->fetch_all(MYSQLI_ASSOC);
     }
 
     public function getByIds($ids) {

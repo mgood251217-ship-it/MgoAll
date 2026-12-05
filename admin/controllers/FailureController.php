@@ -254,6 +254,9 @@ class FailureController {
         foreach (['failure_design', 'failure_print', 'failure_finishing', 'failure_cause'] as $field) {
             $data[$field] = implode(',', $this->requestArray($request, $field));
         }
+        $data['failure_cause_other'] = implode('; ', array_unique(array_filter([
+            trim($data['failure_cause']), $data['failure_cause_other']
+        ], fn($value) => $value !== '')));
 
         $ids = [];
         foreach ($this->requestArray($request, 'failure_reason_ids') as $value) {
