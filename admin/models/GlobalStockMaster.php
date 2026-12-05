@@ -58,6 +58,10 @@ class GlobalStockMaster {
             . ($store ? ' WHERE s.store_id = ?' : '') . ' ORDER BY s.store_id, s.id', $store ? 'i' : '', $store ? [$store] : []);
     }
 
+    public function inventory() {
+        return $this->rows('SELECT id, store_id, name, variant, unit_type, global_stock_master_id FROM global_stocks ORDER BY store_id, id');
+    }
+
     public function storeLinks($store) {
         return $this->rows('SELECT s.id AS stock_id, s.global_stock_master_id AS reference_id,
             m.id AS master_id, m.name, m.variant, m.unit_type, m.category_id, c.name AS category_name

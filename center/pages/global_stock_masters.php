@@ -85,9 +85,13 @@ if ($global && !in_array($global['unit_type'], $units, true)) $units[] = $global
             <thead><tr><th>Nama</th><th>Varian</th><th>Satuan</th><th>Harga Acuan</th><th>Cabang Terhubung</th><th>Aksi</th></tr></thead>
             <?php foreach ($group['products'] as $product): ?><tbody class="stock-master-product-group">
             <?php foreach ($product['rows'] as $index => $row): ?><tr>
-                <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?></th><?php endif; ?>
+                <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?>
+                    <?php if (count($product['rows']) > 1): ?><form method="post" action="<?= $escape($action) ?>" class="mt-2"><?php $hidden('provide_all'); ?><input type="hidden" name="master_id" value="<?= (int)$row['id'] ?>"><input type="hidden" name="provide_scope" value="product"><button type="submit" class="btn btn-sm btn-primary">Tambah Semua Varian ke Cabang</button></form><?php endif; ?>
+                </th><?php endif; ?>
                 <td><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td><td><?= $escape($row['unit_type']) ?></td><td><?= format_rupiah($row['price']) ?></td><td><?= (int)$row['linked_count'] ?></td>
-                <td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-warning" href="<?= $url(['id' => $row['id']]) ?>">Edit</a><form method="post" action="<?= $escape($action) ?>"><?php $hidden('delete'); ?><input type="hidden" name="id" value="<?= (int)$row['id'] ?>"><button type="submit" class="btn btn-sm btn-danger" <?= $row['linked_count'] ? 'disabled title="Masih terhubung dengan barang cabang"' : '' ?>>Hapus</button></form></div></td>
+                <td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-warning" href="<?= $url(['id' => $row['id']]) ?>">Edit</a><form method="post" action="<?= $escape($action) ?>"><?php $hidden('delete'); ?><input type="hidden" name="id" value="<?= (int)$row['id'] ?>"><button type="submit" class="btn btn-sm btn-danger" <?= $row['linked_count'] ? 'disabled title="Masih terhubung dengan barang cabang"' : '' ?>>Hapus</button></form>
+                    <form method="post" action="<?= $escape($action) ?>"><?php $hidden('provide_all'); ?><input type="hidden" name="master_id" value="<?= (int)$row['id'] ?>"><input type="hidden" name="provide_scope" value="variant"><button type="submit" class="btn btn-sm btn-primary" title="Cabang yang sudah terhubung dilewati; barang baru memiliki stok awal 0.">Tambah ke Semua Cabang</button></form>
+                </div></td>
             </tr><?php endforeach; ?></tbody><?php endforeach; ?>
         </table></div></section>
         <?php endforeach; if (!$data['groups']): ?><div class="filter-card">Belum ada barang global yang sesuai.</div><?php endif; ?>

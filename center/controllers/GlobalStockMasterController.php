@@ -129,12 +129,70 @@ class GlobalStockMasterController {
         return ['stores' => $changed, 'count' => $count];
     }
 
+    private function provideToAll($input, $stores) {
+        $id = $this->integer($input['master_id'] ?? null, 1);
+        $global = $this->model->find($id);
+        if (!$global) throw new DomainException('Barang global tidak tersedia.');
+        $scope = $input['provide_scope'] ?? 'variant';
+        if (!in_array($scope, ['variant', 'product'], true)) throw new InvalidArgumentException('Pilihan penambahan barang tidak valid.');
+        $masters = $scope === 'variant' ? [$global] : array_values(array_filter($this->model->all(),
+            fn($row) => (int)$row['category_id'] === (int)$global['category_id'] && $this->text($row['name']) === $this->text($global['name'])));
+        $inventory = []; $linked = [];
+        foreach ($this->model->inventory() as $row) {
+            $key = $this->identity(0, $row['name'], $this->text($row['variant']), $row['unit_type']);
+            $inventory[$row['store_id']][$key][] = $row;
+            if ($row['global_stock_master_id']) $linked[$row['store_id']][(int)$row['global_stock_master_id']] = true;
+        }
+        $stock = new GlobalStock($this->db);
+        $changed = []; $issues = []; $created = $connected = $existing = $skipped = 0;
+        foreach ($stores as $store => $storeName) {
+            $categories = null;
+            foreach ($masters as $master) {
+                $masterId = (int)$master['id'];
+                if (isset($linked[$store][$masterId])) { $existing++; continue; }
+                $key = $this->identity(0, $master['name'], $this->text($master['variant']), $master['unit_type']);
+                $matches = $inventory[$store][$key] ?? [];
+                if (count($matches) > 1 || ($matches && $matches[0]['global_stock_master_id'])) {
+                    $skipped++;
+                    if (count($issues) < 5) $issues[] = $storeName . ' / ' . globalStockItemLabel($master);
+                    continue;
+                }
+                if ($matches) {
+                    $localId = (int)$matches[0]['id'];
+                    $connected++;
+                } else {
+                    if ($categories === null) {
+                        $categories = [];
+                        foreach ($stock->getCategories($store) as $category) $categories[$this->text($category['name'])] ??= (int)$category['id'];
+                    }
+                    $categoryKey = $this->text($master['category_name']);
+                    if (!isset($categories[$categoryKey])) {
+                        if (!$stock->createGlobalStockCategory((object)['name' => $master['category_name'], 'store_id' => $store])) throw new RuntimeException('Kategori cabang gagal dibuat.');
+                        $categories[$categoryKey] = $this->db->insert_id;
+                    }
+                    $data = (object)['store_id' => $store, 'name' => $master['name'], 'variant' => $master['variant'],
+                        'unit_type' => $master['unit_type'], 'price' => $master['price'], 'global_stock_category_id' => $categories[$categoryKey]];
+                    if (!$stock->createGlobalStock($data)) throw new RuntimeException('Barang cabang gagal dibuat.');
+                    $localId = $this->db->insert_id;
+                    $created++;
+                }
+                $this->model->link($store, $localId, $masterId);
+                $linked[$store][$masterId] = true;
+                $inventory[$store][$key] = [['id' => $localId, 'global_stock_master_id' => $masterId]];
+                $changed[$store] = true;
+            }
+        }
+        $message = "$created barang ditambahkan dengan stok awal 0; $connected barang lama dihubungkan di " . count($changed) . " cabang. $existing sudah terhubung.";
+        if ($skipped) $message .= " $skipped dilewati karena duplikat atau terhubung ke barang global lain: " . implode('; ', $issues) . ($skipped > count($issues) ? '; dan lainnya.' : '.');
+        return ['stores' => $changed, 'message' => $message];
+    }
+
     public function execute($input) {
         if (!$this->canView()) throw new DomainException('Halaman ini hanya untuk akun dengan akses ALL.');
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_string($input['csrf'] ?? null) || empty($_SESSION['stock_master_csrf']) || !hash_equals($_SESSION['stock_master_csrf'], $input['csrf'])) throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
         if (!$this->model->isAvailable() || !(new GlobalStock($this->db))->hasVariantUnits()) throw new DomainException('Jalankan SQL persiapan Barang Global dan migrasi varian/satuan terlebih dahulu.');
         $command = $input['command'] ?? '';
-        if (!in_array($command, ['auto_link', 'category', 'item', 'delete', 'link', 'provide'], true)) throw new InvalidArgumentException('Tindakan tidak tersedia.');
+        if (!in_array($command, ['auto_link', 'category', 'item', 'delete', 'link', 'provide', 'provide_all'], true)) throw new InvalidArgumentException('Tindakan tidak tersedia.');
         if (!$this->db->begin_transaction()) throw new RuntimeException('Transaksi gagal dimulai.');
         $changed = []; $id = 0;
         try {
@@ -144,6 +202,9 @@ class GlobalStockMasterController {
                 $result = $this->autoLink(); $changed = $result['stores'];
                 $message = $result['linked'] . ' barang cabang dihubungkan.';
                 if ($result['ambiguous']) $message .= ' ' . $result['ambiguous'] . ' barang duplikat dilewati; gabungkan melalui Migrasi di Stok Opname.';
+            } elseif ($command === 'provide_all') {
+                $result = $this->provideToAll($input, $stores);
+                $changed = $result['stores']; $message = $result['message'];
             } elseif ($command === 'category') {
                 $name = $this->field($input, 'name'); $key = hash('sha256', $this->text($name));
                 if (isset(array_column($this->model->categories(), 'id', 'name_key')[$key])) throw new DomainException('Kategori global sudah ada.');
