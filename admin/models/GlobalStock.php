@@ -4,6 +4,7 @@ class GlobalStock {
     private $koneksi;
     private $variantUnitsReady;
     private $openingAdjustmentsReady;
+    private $masterLinksReady;
 
     public function __construct($koneksi) {
         $this->koneksi = $koneksi;
@@ -24,6 +25,27 @@ class GlobalStock {
             $this->openingAdjustmentsReady = in_array('opening_adjustment', array_column($columns, 'Field'), true);
         }
         return $this->openingAdjustmentsReady;
+    }
+
+    public function hasMasterLinks() {
+        if ($this->masterLinksReady === null) {
+            $columns = $this->koneksi->query('SHOW COLUMNS FROM global_stocks')->fetch_all(MYSQLI_ASSOC);
+            $this->masterLinksReady = in_array('global_stock_master_id', array_column($columns, 'Field'), true);
+        }
+        return $this->masterLinksReady;
+    }
+
+    public function getMasterDestination($store, $master) {
+        $stmt = $this->koneksi->prepare('SELECT id FROM global_stocks WHERE store_id = ? AND global_stock_master_id = ? ORDER BY id FOR UPDATE');
+        $stmt->bind_param('ii', $store, $master); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        if (count($rows) !== 1) throw new DomainException('Barang global belum terhubung dengan tepat pada cabang tujuan. Hubungkan melalui Center > Barang Global.');
+        return (int)$rows[0]['id'];
+    }
+
+    public function setMasterLink($store, $id, $master) {
+        $stmt = $this->koneksi->prepare('UPDATE global_stocks SET global_stock_master_id = ? WHERE id = ? AND store_id = ?');
+        $stmt->bind_param('iii', $master, $id, $store); $saved = $stmt->execute(); $stmt->close(); return $saved;
     }
 
     private function catalogColumns($alias, $prefix = '') {
@@ -112,7 +134,8 @@ class GlobalStock {
     public function getGlobalStocksByStoreId($id, $store_id, $lock = false) {
         $locking = $lock ? ' FOR UPDATE' : '';
         $catalog = $this->catalogColumns('gs');
-        $stmt = $this->koneksi->prepare("SELECT gs.id, gs.name, $catalog, gs.price, gsc.name as cat_name
+        $master = $this->hasMasterLinks() ? 'gs.global_stock_master_id' : 'NULL AS global_stock_master_id';
+        $stmt = $this->koneksi->prepare("SELECT gs.id, gs.name, $catalog, $master, gs.price, gsc.name as cat_name
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.id = ? AND gs.store_id = ?$locking");
@@ -134,8 +157,9 @@ class GlobalStock {
 
     public function getOtherStoresStocks($store_id) {
         $catalog = $this->catalogColumns('gs');
+        $master = $this->hasMasterLinks() ? 'gs.global_stock_master_id' : 'NULL AS global_stock_master_id';
         $stmt = $this->koneksi->prepare("
-            SELECT gs.id, gs.store_id, gs.name, $catalog, gsc.name as category_name, gs.price
+            SELECT gs.id, gs.store_id, gs.name, $catalog, $master, gsc.name as category_name, gs.price
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.store_id != ?
@@ -197,8 +221,9 @@ class GlobalStock {
 
     public function getStockByStoreId($store_id) {
         $catalog = $this->catalogColumns('gs');
+        $master = $this->hasMasterLinks() ? 'gs.global_stock_master_id' : 'NULL AS global_stock_master_id';
         $stmt = $this->koneksi->prepare("
-            SELECT gs.id, gs.store_id, gs.name, $catalog, gsc.name as category_name, gs.price
+            SELECT gs.id, gs.store_id, gs.name, $catalog, $master, gsc.name as category_name, gs.price
             FROM global_stocks gs
             JOIN global_stock_categories gsc ON gs.global_stock_category_id = gsc.id
             WHERE gs.store_id = ?

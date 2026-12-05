@@ -72,8 +72,9 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
 <link rel="stylesheet" href="<?= $escape($base . '/assets/css/global-stocks.css?v=' . filemtime(__DIR__ . '/../assets/css/global-stocks.css')) ?>">
 <section class="center-global-stocks">
     <div class="page-header">
-        <div><h2>Stok Global</h2><p class="stock-description">Pantau stok harian dan pengiriman antar cabang.</p></div>
+        <div><h2>Stok Opname</h2><p class="stock-description">Pantau stok harian dan pengiriman antar cabang.</p></div>
         <div class="stock-toolbar">
+            <?php if ($data['canManageMasters']): ?><a class="btn-secondary-custom" href="<?= $escape($base . '/global-stock-masters?tab=links&store_id=' . (int)$data['store']) ?>">Barang Global</a><?php endif; ?>
             <?php if ($data['store'] && $permissions['add_global_stock']): ?><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockItemModal" <?= !$data['categories'] ? 'disabled' : '' ?>>Tambah Barang</button><?php endif; ?>
             <?php if ($data['store'] && ($permissions['add_global_stock_category'] || $permissions['edit_global_stock_category'] || $permissions['delete_global_stock_category'])): ?><button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockCategoryModal">Kelola Kategori</button><?php endif; ?>
             <?php if ($data['store'] && $permissions['export_global_stock']): ?><a class="btn-secondary-custom" href="<?= $escape($catalogAction . 'export_global_stock&' . http_build_query($filters)) ?>">Ekspor CSV</a><?php endif; ?>
