@@ -5,6 +5,7 @@ require_once __DIR__ . '/AdministratorAccessController.php';
 require_once __DIR__ . '/../../admin/functions/money.php';
 require_once __DIR__ . '/../../admin/functions/cacheHelpers.php';
 require_once __DIR__ . '/../../admin/controllers/GlobalStockReportController.php';
+require_once __DIR__ . '/../../admin/models/GlobalStockMaster.php';
 
 class CenterGlobalStockController {
     private $db;
@@ -47,6 +48,9 @@ class CenterGlobalStockController {
         $category = $this->integerFilter('category_id', 0, 0);
 
         $model = new GlobalStock($this->db);
+        $masterModel = new GlobalStockMaster($this->db);
+        $masterLinksReady = $store && $tab === 'stok' && $masterModel->isAvailable();
+        $masterLinks = $masterLinksReady ? array_column($masterModel->storeLinks($store), null, 'stock_id') : [];
         $categories = $store ? $model->getCategories($store) : [];
         $categoryNames = array_column($categories, 'name', 'id');
         if ($category && !isset($categoryNames[$category])) throw new InvalidArgumentException('Kategori tidak tersedia di toko ini.');
@@ -91,7 +95,8 @@ class CenterGlobalStockController {
         }, $migrationStocks) : [];
         $migrationReady = $permissions['migrate_global_stock'] && $model->hasOpeningAdjustments();
         $canManageMasters = $access->isAll();
-        return compact('canManageMasters', 'migrationReady', 'migrationStocks', 'permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
+        $masterOptions = $canManageMasters && $masterLinksReady ? $masterModel->options() : [];
+        return compact('masterOptions', 'masterLinksReady', 'masterLinks', 'canManageMasters', 'migrationReady', 'migrationStocks', 'permissions', 'stores', 'store', 'storeName', 'month', 'days', 'today', 'tab', 'category', 'categories', 'search', 'total', 'rows', 'groups');
     }
 
     public function catalogStore($action, $input, $write = true) {

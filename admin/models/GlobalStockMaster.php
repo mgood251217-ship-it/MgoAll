@@ -46,10 +46,24 @@ class GlobalStockMaster {
             JOIN global_stock_master_categories c ON c.id = m.category_id WHERE m.id = ?', 'i', [$id])[0] ?? null;
     }
 
+    public function options() {
+        return $this->rows('SELECT m.id, m.name, m.variant, m.unit_type, m.category_id, c.name AS category_name
+            FROM global_stock_masters m JOIN global_stock_master_categories c ON c.id = m.category_id
+            ORDER BY c.name, m.name, m.variant, m.id');
+    }
+
     public function localItems($store = 0) {
         return $this->rows('SELECT s.*, c.name AS category_name FROM global_stocks s
             JOIN global_stock_categories c ON c.id = s.global_stock_category_id AND c.store_id = s.store_id'
             . ($store ? ' WHERE s.store_id = ?' : '') . ' ORDER BY s.store_id, s.id', $store ? 'i' : '', $store ? [$store] : []);
+    }
+
+    public function storeLinks($store) {
+        return $this->rows('SELECT s.id AS stock_id, s.global_stock_master_id AS reference_id,
+            m.id AS master_id, m.name, m.variant, m.unit_type, m.category_id, c.name AS category_name
+            FROM global_stocks s LEFT JOIN global_stock_masters m ON m.id = s.global_stock_master_id
+            LEFT JOIN global_stock_master_categories c ON c.id = m.category_id
+            WHERE s.store_id = ? AND s.global_stock_master_id IS NOT NULL', 'i', [$store]);
     }
 
     public function addCategory($name, $key, $source = null) {

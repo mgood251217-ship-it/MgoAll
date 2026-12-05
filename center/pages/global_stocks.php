@@ -21,12 +21,13 @@ $isStock = $data['tab'] === 'stok';
 $number = 0;
 $permissions = $data['permissions'];
 $_SESSION['global_stock_csrf'] = $_SESSION['global_stock_csrf'] ?? bin2hex(random_bytes(32));
+if ($data['canManageMasters'] && $data['masterLinksReady']) $_SESSION['stock_master_csrf'] = $_SESSION['stock_master_csrf'] ?? bin2hex(random_bytes(32));
 $catalogAction = $base . '/action?action=';
 $catalogInputs = function () use ($data, $escape) {
     $fields = ['csrf' => $_SESSION['global_stock_csrf'], 'store_id' => $data['store'], 'month' => $data['month'], 'return_category_id' => $data['category'], 'search' => $data['search'], 'tab' => $data['tab']];
     foreach ($fields as $key => $value) echo '<input type="hidden" name="' . $key . '" value="' . $escape($value) . '">';
 };
-$renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = false) use ($data, $escape, $permissions) {
+$renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = false) use ($data, $escape, $permissions, $base) {
     $rowNumber = $firstNumber;
     $showActions = $permissions['migrate_global_stock'] || $permissions['edit_global_stock'] || $permissions['delete_global_stock'];
 ?>
@@ -47,7 +48,16 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             <tr class="stock-row-in">
                 <td rowspan="2" class="stock-no"><span class="stock-selection-number"><?= ++$rowNumber ?>
                     <?php if ($permissions['migrate_global_stock']): ?><input type="checkbox" class="stock-selection" data-stock-selection="<?= (int)$row['id'] ?>" aria-label="<?= $escape('Pilih ' . globalStockItemLabel($row) . ' (#' . (int)$row['id'] . ')') ?>"><?php endif; ?></span></td>
-                <th rowspan="2" scope="row" class="stock-name"><?= $escape($row['name']) ?></th>
+                <th rowspan="2" scope="row" class="stock-name"><?= $escape($row['name']) ?>
+                    <?php $link = $data['masterLinks'][(int)$row['id']] ?? null; ?>
+                    <?php if (!empty($link['master_id'])): ?>
+                        <small class="stock-master-status"><span class="stock-master-state">Terhubung</span>
+                        <?php if ($data['canManageMasters']): ?><a class="stock-master-reference" href="<?= $escape($base . '/global-stock-masters?' . http_build_query(['tab' => 'links', 'store_id' => $data['store'], 'local_id' => $row['id'], 'category_id' => $link['category_id'] ?? 0])) ?>" title="<?= $escape(($link['category_name'] ?? '') . ' / #' . $link['master_id']) ?>"><?= $escape(globalStockItemLabel($link)) ?></a>
+                        <?php else: ?><span class="stock-master-reference"><?= $escape(globalStockItemLabel($link)) ?></span><?php endif; ?>
+                        </small>
+                    <?php else: ?><small class="stock-master-status stock-master-unlinked"><?= !empty($link['reference_id']) ? 'Master tidak tersedia' : ($data['masterLinksReady'] ? 'Belum terhubung' : 'Hubungan global belum tersedia') ?></small><?php endif; ?>
+                    <?php if ($data['canManageMasters'] && $data['masterLinksReady']): ?><div class="stock-master-link-control"><button type="button" class="btn-action btn-open stock-link-button" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal" data-link-stock="<?= $escape(json_encode(['id' => (int)$row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'category_name' => $row['category_name'], 'master_id' => (int)($link['reference_id'] ?? 0)])) ?>" title="<?= empty($link['master_id']) ? 'Hubungkan ke Barang Global' : 'Ubah hubungan Barang Global' ?>"><?= empty($link['master_id']) ? 'Hubungkan' : 'Hubungan' ?></button></div><?php endif; ?>
+                </th>
                 <td rowspan="2" class="stock-variant"><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td>
                 <td rowspan="2" class="stock-unit"><?= $escape($row['unit_type']) ?></td>
                 <td rowspan="2" class="stock-price"><?= format_rupiah($row['price']) ?></td>
@@ -143,6 +153,24 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
 </section>
 
 <?php if ($data['store']): ?>
+<?php if ($data['canManageMasters'] && $data['masterLinksReady']): ?>
+<div class="modal fade" id="stockMasterLinkModal" tabindex="-1" aria-labelledby="stockMasterLinkTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content modal-content-custom" method="post" action="<?= $escape($catalogAction . 'save_stock_master') ?>" id="stockMasterLinkForm">
+        <input type="hidden" name="csrf" value="<?= $escape($_SESSION['stock_master_csrf']) ?>"><input type="hidden" name="command" value="link"><input type="hidden" name="return_to" value="stock_opname">
+        <input type="hidden" name="store_id" value="<?= (int)$data['store'] ?>"><input type="hidden" name="local_id"><input type="hidden" name="expected_master_id">
+        <?php foreach ($filters as $key => $value): ?><input type="hidden" name="return_<?= $key ?>" value="<?= $escape($value) ?>"><?php endforeach; ?>
+        <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterLinkTitle">Hubungkan Barang Global</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+        <div class="modal-body modal-body-custom">
+            <p><?= $escape($data['storeName']) ?> — <strong id="stockMasterLinkSource"></strong></p>
+            <div class="mb-3"><label for="stockMasterLinkCategory" class="form-label-custom">Kategori Global</label><select id="stockMasterLinkCategory" class="form-control-custom"></select></div>
+            <div class="mb-3"><label for="stockMasterLinkTarget" class="form-label-custom">Barang Global</label><select id="stockMasterLinkTarget" name="master_id" class="form-control-custom" required></select></div>
+            <p id="stockMasterLinkMessage" class="stock-migration-preview" aria-live="polite"></p>
+        </div>
+        <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom" id="stockMasterLinkSubmit" disabled>Simpan Hubungan</button></div>
+    </form></div>
+</div>
+<script type="application/json" id="stockMasterLinkData"><?= json_encode(['options' => $data['masterOptions'], 'links' => $data['masterLinks']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+<?php endif; ?>
 <?php if ($permissions['import_global_stock']): ?>
 <div class="modal fade" id="stockImportModal" tabindex="-1" aria-labelledby="stockImportTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><form class="modal-content modal-content-custom" method="post" enctype="multipart/form-data" action="<?= $escape($catalogAction . 'import_global_stock') ?>" id="stockImportForm">
@@ -223,6 +251,52 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
 <script>
 (() => {
     const actionUrl = <?= json_encode($catalogAction, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const masterModal = document.getElementById('stockMasterLinkModal');
+    if (masterModal) {
+        const data = JSON.parse(document.getElementById('stockMasterLinkData').textContent);
+        const form = document.getElementById('stockMasterLinkForm');
+        const category = document.getElementById('stockMasterLinkCategory');
+        const target = document.getElementById('stockMasterLinkTarget');
+        const submit = document.getElementById('stockMasterLinkSubmit');
+        const message = document.getElementById('stockMasterLinkMessage');
+        const normalize = value => value.trim().replace(/\s+/g, ' ').toUpperCase();
+        const label = item => item.name + (item.variant ? ' (' + item.variant + ')' : '') + ' / ' + item.unit_type;
+        let source = null; let available = [];
+        const preview = () => {
+            const selected = available.find(item => String(item.id) === target.value);
+            const valid = target.value === '0' || (selected && selected.unit_type === source.unit_type);
+            submit.disabled = !valid || target.value === String(source.master_id);
+            message.textContent = target.value === '0' ? 'Hubungan dengan master global akan dilepaskan.'
+                : selected ? 'Master tujuan: ' + label(selected)
+                : 'Pilih barang global dengan satuan yang sama. Master yang sudah dipakai barang lain di toko ini tidak ditampilkan.';
+        };
+        const fillTargets = (selected = '') => {
+            target.replaceChildren(new Option('Pilih barang global', ''));
+            if (source.master_id) target.add(new Option('Lepaskan hubungan', '0'));
+            for (const item of available) {
+                if (!category.value || category.value === '0' || String(item.category_id) === category.value) target.add(new Option((category.value === '0' ? item.category_name + ' / ' : '') + label(item), item.id));
+            }
+            target.value = selected;
+            preview();
+        };
+        masterModal.addEventListener('show.bs.modal', event => {
+            source = JSON.parse(event.relatedTarget.dataset.linkStock);
+            form.elements.local_id.value = source.id;
+            form.elements.expected_master_id.value = source.master_id;
+            document.getElementById('stockMasterLinkSource').textContent = label(source);
+            const occupied = new Set(Object.values(data.links).filter(link => Number(link.stock_id) !== source.id).map(link => Number(link.reference_id)));
+            available = data.options.filter(item => (item.unit_type === source.unit_type || Number(item.id) === source.master_id) && !occupied.has(Number(item.id)));
+            const categories = new Map(available.map(item => [String(item.category_id), item.category_name]));
+            category.replaceChildren(new Option('Semua kategori', '0'));
+            for (const [id, name] of categories) category.add(new Option(name, id));
+            const current = available.find(item => Number(item.id) === source.master_id);
+            const matching = [...categories].filter(([, name]) => normalize(name) === normalize(source.category_name));
+            category.value = current ? String(current.category_id) : matching.length === 1 ? matching[0][0] : '0';
+            fillTargets(current ? String(current.id) : '');
+        });
+        category.addEventListener('change', () => fillTargets());
+        target.addEventListener('change', preview);
+    }
     const itemForm = document.getElementById('stockItemForm');
     document.getElementById('stockItemModal').addEventListener('show.bs.modal', event => {
         const row = event.relatedTarget?.dataset.stock ? JSON.parse(event.relatedTarget.dataset.stock) : null;
@@ -315,7 +389,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             preview();
         });
     }
-    for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, #stockImportForm, #stockMigrationForm, .stock-category-form')) {
+    for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, #stockImportForm, #stockMigrationForm, #stockMasterLinkForm, .stock-category-form')) {
         form.addEventListener('submit', () => { for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = true; });
     }
 })();

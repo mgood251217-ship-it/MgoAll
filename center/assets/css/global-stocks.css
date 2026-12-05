@@ -19,6 +19,12 @@
 .center-global-stock-table .stock-col-kind { width: 2%; }
 .center-global-stock-table .stock-col-actions { width: 6%; }
 .center-global-stock-table .stock-name { padding: 5px 4px; background: transparent; color: var(--color-text); font-size: 13px; font-weight: 600; text-transform: none; }
+.center-global-stock-table .stock-master-status { display: block; margin-top: 5px; font-size: 10px; font-weight: 400; line-height: 1.4; }
+.stock-master-state { display: block; color: var(--color-success-text); }
+.stock-master-reference { display: block; color: var(--color-text-muted); text-decoration: none; overflow-wrap: anywhere; }
+a.stock-master-reference:hover { color: var(--color-primary-text); text-decoration: underline; }
+.stock-master-link-control { display: flex; justify-content: center; margin-top: 4px; }
+.center-global-stock-table .stock-link-button { width: auto; max-width: 100%; height: auto; min-height: 22px; padding: 3px 6px; font-size: 10px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
 .center-global-stock-table .stock-variant, .center-global-stock-table .stock-unit { font-size: 12px; }
 .center-global-stock-table td.stock-actions { padding: 3px 1px; white-space: normal; }
 .center-global-stock-table thead th { text-transform: none; white-space: nowrap; }
