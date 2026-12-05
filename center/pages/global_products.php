@@ -82,6 +82,101 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
 
     <?php if ($data['tab'] === 'prices'): ?>
         <?php if ($global): ?>
+            <details class="filter-card">
+                <summary>Tambah Produk / Varian</summary>
+                <p class="mt-3">Produk yang belum ada dibuat dengan stok awal 0. Produk dan varian lama yang cocok dihubungkan; harga serta stoknya tetap.</p>
+                <form method="post" action="<?= $escape($action) ?>" id="globalProvisionForm">
+                    <?php $hidden(); ?>
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="provide_all">
+                    <div class="d-flex flex-wrap gap-3 mb-3">
+                        <label><input type="radio" name="provide_mode" value="existing" checked> Produk / varian yang sudah ada</label>
+                        <label><input type="radio" name="provide_mode" value="new"> Varian baru</label>
+                    </div>
+                    <fieldset id="globalNewVariant" hidden disabled>
+                    <?php if ($data['variantChoices']): ?>
+                        <p class="small mt-3">Pilihan yang sudah digunakan (sebagai panduan):</p>
+                        <dl class="mb-3" style="display:grid;grid-template-columns:minmax(90px,max-content) minmax(0,1fr);gap:6px 12px;font-size:.875rem">
+                            <?php foreach ($data['variantChoices'] as $optionName => $optionValues): ?>
+                                <dt style="font-weight:600"><?= $escape($optionName) ?></dt>
+                                <dd style="margin:0;overflow-wrap:anywhere"><?= $escape(implode(', ', $optionValues)) ?></dd>
+                            <?php endforeach; ?>
+                        </dl>
+                    <?php else: ?>
+                        <p class="small mt-3">Produk ini belum memiliki pilihan varian.</p>
+                    <?php endif; ?>
+
+                        <div id="globalVariantOptionRows" class="d-flex flex-column gap-2 mb-3"></div>
+                        <button type="button" id="addGlobalVariantOption" class="btn-secondary-custom">Tambah Baris Pilihan</button>
+                        <output id="globalVariantJsonPreview" hidden>{}</output>
+                        <datalist id="globalVariantOptionNames">
+                            <?php foreach (array_keys($data['variantChoices']) as $optionName): ?><option value="<?= $escape($optionName) ?>"><?php endforeach; ?>
+                        </datalist>
+                        <script type="application/json" id="globalVariantChoices"><?= json_encode($data['variantChoices'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+                        <template id="globalVariantOptionTemplate">
+                            <div class="filter-form" data-variant-option-row>
+                                <div class="form-group" style="flex:1"><label>Nama pilihan</label><input name="variant_option_names[]" class="form-control" list="globalVariantOptionNames" maxlength="120" placeholder="Pilih atau ketik nama" style="text-transform:uppercase"></div>
+                                <div class="form-group" style="flex:1"><label>Nilai</label><input name="variant_option_values[]" class="form-control" maxlength="240" placeholder="Pilih atau ketik nilai" style="text-transform:uppercase"><datalist></datalist></div>
+                                <button type="button" class="btn-secondary-custom" data-remove-option>Hapus Baris</button>
+                            </div>
+                        </template>
+
+                        <label class="d-block my-3"><input type="checkbox" name="add_to_stores" value="1" checked> Tambahkan juga ke semua cabang yang belum terhubung</label>
+                        <fieldset id="globalNewVariantPrice">
+                            <div class="form-group mb-3"><label for="globalNewVariantSalePrice">Harga jual varian baru</label><input id="globalNewVariantSalePrice" type="number" name="provide_new_price" class="form-control" min="0.01" max="9999999999999.99" step="0.01" required></div>
+                            <div data-provide-new>
+                                <label class="mb-2">Nama meteran dan jumlah per produk</label>
+                                <div data-provide-recipes class="d-flex flex-column gap-2 mb-2">
+                                    <div class="d-flex flex-wrap gap-2" data-provide-recipe>
+                                        <input name="provide_new_recipes[0][name]" class="form-control" data-auto-meter maxlength="150" aria-label="Nama meteran" placeholder="Nama meteran" style="flex:2;min-width:160px;text-transform:uppercase" required>
+                                        <input name="provide_new_recipes[0][quantity]" type="number" class="form-control" value="1" min="0.0001" max="1000000" step="0.0001" aria-label="Jumlah per produk" style="flex:1;min-width:90px" required>
+                                        <button type="button" class="btn btn-sm btn-danger" data-remove-recipe>Hapus</button>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-secondary mb-3" data-add-recipe>Tambah Nama Meteran</button>
+                            </div>
+                        </fieldset>
+                    </fieldset>
+
+                    <fieldset id="globalProvideProductPrice">
+                    <div class="form-group mb-3">
+                        <label for="globalProvidePrice">Harga jual produk baru</label>
+                        <input id="globalProvidePrice" type="number" name="provide_price" class="form-control" min="0" max="9999999999999.99" step="0.01" value="<?= $data['variants'] ? '0' : '' ?>" required>
+                        <?php if ($data['variants']): ?><small>Produk yang memakai varian menggunakan harga jual tiap varian di bawah.</small><?php endif; ?>
+                    </div>
+                    </fieldset>
+                    <fieldset id="globalExistingVariants">
+                    <?php if ($data['variants']): ?>
+                    <div class="table-scroll mb-3"><table class="table-modern">
+                        <thead><tr><th><input type="checkbox" id="globalProvideAll" class="form-check-input" aria-label="Pilih semua varian" checked></th><th>Varian</th><th>Harga jual varian baru</th><th>Nama meteran</th></tr></thead>
+                        <tbody><?php foreach ($data['variants'] as $variant): ?>
+                            <?php
+                            $variantId = (int)$variant['id'];
+                            $recipe = $data['provisionRecipes'][$variantId] ?? [['name' => GlobalProductController::text($global['name'] . ' ' . GlobalProductController::label($variant['options_json'])), 'quantity' => 1]];
+                            ?>
+                            <tr data-provide-variant="<?= $variantId ?>">
+                                <td class="product-selection-cell"><label class="product-selection-hit"><input type="checkbox" class="form-check-input" name="provide_variant_ids[]" value="<?= $variantId ?>" aria-label="Tambahkan <?= $escape(GlobalProductController::label($variant['options_json'])) ?>" checked></label></td>
+                                <td><?= $escape(GlobalProductController::label($variant['options_json'])) ?></td>
+                                <td><input type="number" name="provide_variant_prices[<?= $variantId ?>]" class="form-control" min="0.01" max="9999999999999.99" step="0.01" required aria-label="Harga jual <?= $escape(GlobalProductController::label($variant['options_json'])) ?>"></td>
+                                <td><details><summary>Atur nama meteran</summary>
+                                    <div data-provide-recipes class="d-flex flex-column gap-2 mt-2">
+                                    <?php foreach ($recipe as $index => $component): ?>
+                                        <div class="d-flex flex-wrap gap-2" data-provide-recipe data-index="<?= (int)$index ?>">
+                                            <input name="provide_recipes[<?= $variantId ?>][<?= (int)$index ?>][name]" class="form-control" value="<?= $escape($component['name']) ?>" maxlength="150" aria-label="Nama meteran" placeholder="Nama meteran" style="flex:2;min-width:160px;text-transform:uppercase" required>
+                                            <input name="provide_recipes[<?= $variantId ?>][<?= (int)$index ?>][quantity]" type="number" class="form-control" value="<?= $escape($component['quantity']) ?>" min="0.0001" max="1000000" step="0.0001" aria-label="Jumlah per produk" style="flex:1;min-width:90px" required>
+                                            <button type="button" class="btn btn-sm btn-danger" data-remove-recipe>Hapus</button>
+                                        </div>
+                                    <?php endforeach; ?>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-secondary mt-2" data-add-recipe>Tambah Nama Meteran</button>
+                                </details></td>
+                            </tr>
+                        <?php endforeach; ?></tbody>
+                    </table></div>
+                    <?php endif; ?>
+                    </fieldset>
+                    <button type="submit" class="btn-primary-custom">Tambahkan ke Semua Cabang</button>
+                </form>
+            </details>
             <div class="filter-card">
                 <h3><?= $escape($global['name']) ?></h3>
                 <p><?= $escape(($global['category'] ?: 'Tanpa Kategori') . ' / ' . $global['unit_type']) ?></p>
@@ -160,42 +255,6 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
             <?php endif; ?>
         <?php elseif (!$creating): ?>
             <div class="filter-card">Pilih kategori dan produk untuk mengatur tarif maklun dan harga kegagalan.</div>
-        <?php endif; ?>
-        <?php if ($global): ?>
-            <details class="filter-card">
-                <summary>Tambah Varian Global</summary>
-                <form method="post" action="<?= $escape($action) ?>" id="globalVariantCreateForm" class="mt-3">
-                    <?php $hidden(); ?>
-                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="command" value="add_variant">
-                    <?php if ($data['variantChoices']): ?>
-                        <p class="small mt-3">Pilihan yang sudah digunakan (sebagai panduan):</p>
-                        <dl class="mb-3" style="display:grid;grid-template-columns:minmax(90px,max-content) minmax(0,1fr);gap:6px 12px;font-size:.875rem">
-                            <?php foreach ($data['variantChoices'] as $optionName => $optionValues): ?>
-                                <dt style="font-weight:600"><?= $escape($optionName) ?></dt>
-                                <dd style="margin:0;overflow-wrap:anywhere"><?= $escape(implode(', ', $optionValues)) ?></dd>
-                            <?php endforeach; ?>
-                        </dl>
-                    <?php else: ?>
-                        <p class="small mt-3">Produk ini belum memiliki pilihan varian.</p>
-                    <?php endif; ?>
-                    <p class="small">Nama dan nilai bisa ditambah atau diganti. Setelah disimpan, hubungkan ke varian cabang.</p>
-                        <div id="globalVariantOptionRows" class="d-flex flex-column gap-2 mb-3"></div>
-                        <button type="button" id="addGlobalVariantOption" class="btn-secondary-custom">Tambah Baris Pilihan</button>
-                        <p class="small mt-3">JSON: <code id="globalVariantJsonPreview" style="white-space:pre-wrap;overflow-wrap:anywhere">{}</code></p>
-                        <datalist id="globalVariantOptionNames">
-                            <?php foreach (array_keys($data['variantChoices']) as $optionName): ?><option value="<?= $escape($optionName) ?>"><?php endforeach; ?>
-                        </datalist>
-                        <script type="application/json" id="globalVariantChoices"><?= json_encode($data['variantChoices'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-                        <template id="globalVariantOptionTemplate">
-                            <div class="filter-form" data-variant-option-row>
-                                <div class="form-group" style="flex:1"><label>Nama pilihan</label><input name="variant_option_names[]" class="form-control" list="globalVariantOptionNames" maxlength="120" placeholder="Pilih atau ketik nama" style="text-transform:uppercase"></div>
-                                <div class="form-group" style="flex:1"><label>Nilai</label><input name="variant_option_values[]" class="form-control" maxlength="240" placeholder="Pilih atau ketik nilai" style="text-transform:uppercase"><datalist></datalist></div>
-                                <button type="button" class="btn-secondary-custom" data-remove-option>Hapus Baris</button>
-                            </div>
-                        </template>
-                    <button type="submit" class="btn-primary-custom" id="addGlobalVariantSubmit" disabled>Tambah Varian</button>
-                </form>
-            </details>
         <?php endif; ?>
         <details class="filter-card" <?= $creating ? 'open' : '' ?>>
             <summary><?= $creating ? 'Tambah Produk Global' : 'Kelola Data Produk Global' ?></summary>
@@ -402,6 +461,69 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
 
 <script>
 (() => {
+    const form = document.getElementById('globalProvisionForm');
+    if (!form) return;
+    const rows = [...form.querySelectorAll('[data-provide-variant]')];
+    const all = document.getElementById('globalProvideAll');
+    const submit = form.querySelector('button[type="submit"]');
+    const existing = document.getElementById('globalExistingVariants');
+    const creating = document.getElementById('globalNewVariant');
+    const newPrice = document.getElementById('globalNewVariantPrice');
+    const productPrice = document.getElementById('globalProvideProductPrice');
+    function update() {
+        const isNew = form.elements.provide_mode.value === 'new';
+        const toStores = !isNew || form.elements.add_to_stores.checked;
+        form.elements.command.value = isNew ? 'add_variant' : 'provide_all';
+        existing.hidden = isNew; existing.disabled = isNew;
+        creating.hidden = !isNew; creating.disabled = !isNew;
+        newPrice.hidden = !toStores; newPrice.disabled = !toStores;
+        productPrice.hidden = !toStores || isNew || rows.length > 0; productPrice.disabled = !toStores;
+        if ((isNew || rows.length > 0) && !form.elements.provide_price.value) form.elements.provide_price.value = '0';
+        const checked = rows.filter(row => row.querySelector('[name="provide_variant_ids[]"]').checked);
+        rows.forEach(row => {
+            const selected = row.querySelector('[name="provide_variant_ids[]"]').checked;
+            row.querySelectorAll('input:not([type="checkbox"]),button').forEach(input => { input.disabled = !selected; });
+        });
+        if (all) { all.checked = checked.length === rows.length; all.indeterminate = checked.length > 0 && checked.length < rows.length; }
+        submit.disabled = isNew ? form.dataset.variantReady !== '1' : rows.length > 0 && checked.length === 0;
+        submit.textContent = isNew ? (toStores ? 'Tambah Varian ke Global dan Semua Cabang' : 'Tambah Varian Global') : 'Tambahkan ke Semua Cabang';
+    }
+    all?.addEventListener('change', () => { rows.forEach(row => { row.querySelector('[name="provide_variant_ids[]"]').checked = all.checked; }); update(); });
+    form.addEventListener('change', event => { if (['checkbox', 'radio'].includes(event.target.type)) update(); });
+    form.addEventListener('variant-options-change', event => {
+        form.dataset.variantReady = Object.keys(event.detail).length ? '1' : '0';
+        const name = form.querySelector('[data-auto-meter]');
+        if (name && !name.dataset.manual) name.value = [<?= json_encode($global['name'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, ...Object.values(event.detail)].join(' ').toUpperCase().slice(0, 150);
+        update();
+    });
+    form.addEventListener('input', event => { if (event.target.matches('[data-auto-meter]')) event.target.dataset.manual = '1'; });
+    form.addEventListener('click', event => {
+        const remove = event.target.closest('[data-remove-recipe]');
+        if (remove) { remove.closest('[data-provide-recipe]').remove(); return; }
+        const add = event.target.closest('[data-add-recipe]');
+        if (!add) return;
+        const row = add.closest('[data-provide-variant],[data-provide-new]'), list = row.querySelector('[data-provide-recipes]');
+        const prefix = row.hasAttribute('data-provide-new') ? 'provide_new_recipes' : `provide_recipes[${row.dataset.provideVariant}]`;
+        const index = Number(list.dataset.sequence || 0) + 1;
+        list.dataset.sequence = index;
+        const recipe = document.createElement('div'); recipe.className = 'd-flex flex-wrap gap-2'; recipe.dataset.provideRecipe = '';
+        const name = document.createElement('input'); name.className = 'form-control'; name.name = `${prefix}[new${index}][name]`;
+        name.placeholder = 'Nama meteran'; name.setAttribute('aria-label', 'Nama meteran'); name.maxLength = 150; name.required = true; name.style.cssText = 'flex:2;min-width:160px;text-transform:uppercase';
+        const quantity = document.createElement('input'); quantity.className = 'form-control'; quantity.type = 'number'; quantity.name = `${prefix}[new${index}][quantity]`;
+        quantity.value = '1'; quantity.min = '0.0001'; quantity.max = '1000000'; quantity.step = '0.0001'; quantity.required = true; quantity.setAttribute('aria-label', 'Jumlah per produk'); quantity.style.cssText = 'flex:1;min-width:90px';
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-sm btn-danger'; button.dataset.removeRecipe = ''; button.textContent = 'Hapus';
+        recipe.append(name, quantity, button); list.append(recipe); name.focus();
+    });
+    form.addEventListener('submit', event => {
+        if (form.dataset.busy) { event.preventDefault(); return; }
+        form.dataset.busy = '1'; submit.disabled = true; submit.textContent = 'Menambahkan...';
+    });
+    update();
+})();
+</script>
+
+<script>
+(() => {
     const form = document.getElementById('globalVariantSaleForm');
     if (!form) return;
     const checks = [...form.querySelectorAll('[data-price-input]')];
@@ -426,7 +548,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
     const template = document.getElementById('globalVariantOptionTemplate');
     const add = document.getElementById('addGlobalVariantOption');
     const preview = document.getElementById('globalVariantJsonPreview');
-    const submit = document.getElementById('addGlobalVariantSubmit');
+    const form = rows.closest('form');
     const choices = JSON.parse(document.getElementById('globalVariantChoices').textContent);
     const normalize = value => value.trim().replace(/\s+/g, ' ').toUpperCase();
     let sequence = 0;
@@ -445,7 +567,7 @@ $connectionLabels = ['linked' => 'Terhubung', 'unlinked' => 'Belum terhubung', '
             row.querySelector('datalist').replaceChildren(...(choices[key] || []).map(choice => new Option(choice, choice)));
         });
         preview.textContent = JSON.stringify(options);
-        submit.disabled = Object.keys(options).length === 0;
+        form.dispatchEvent(new CustomEvent('variant-options-change', { detail: options }));
         add.disabled = rows.children.length >= 8;
     }
     function addRow() {

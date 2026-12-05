@@ -104,6 +104,15 @@ class GlobalProductController {
         $productCount = count($products);
         $linkedSummary = $globalId ? $this->model->linkedSummary($globalId) : ['products' => 0, 'stores' => 0];
         $variantSales = $variants ? array_column($this->model->variantSaleSummary($globalId), null, 'id') : [];
+        $provisionRecipes = [];
+        if ($variants && $tab === 'prices') {
+            $sources = [];
+            foreach ($this->model->provisionRecipes($globalId, (new ProductionComponentController($this->db))->isAvailable()) as $row) {
+                $id = (int)$row['global_variant_id'];
+                $sources[$id] ??= (int)$row['variant_id'];
+                if ($sources[$id] === (int)$row['variant_id']) $provisionRecipes[$id][] = ['name' => $row['name'], 'quantity' => $row['quantity']];
+            }
+        }
         $variantChoices = [];
         foreach ($variants as $variant) {
             $options = json_decode($variant['options_json'], true);
@@ -115,14 +124,14 @@ class GlobalProductController {
             }
         }
 
-        return compact('importSource', 'importDuplicate', 'variantChoices', 'variantSales', 'linkedCount', 'productCount', 'linkedSummary', 'stockTrackingReady', 'globalStockTrackingReady', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
+        return compact('provisionRecipes', 'importSource', 'importDuplicate', 'variantChoices', 'variantSales', 'linkedCount', 'productCount', 'linkedSummary', 'stockTrackingReady', 'globalStockTrackingReady', 'ready', 'failureReady', 'variantFailureReady', 'globals', 'globalOptions', 'categories', 'category', 'variants', 'stores',
             'products', 'localOptions', 'localCategories', 'localCategory', 'localVariants', 'selected', 'local', 'globalId', 'store', 'product', 'tab');
     }
 
-    private function price($value, $inherit = false) {
+    private function price($value, $inherit = false, $label = 'Harga maklun') {
         if ($inherit && $value === '') return null;
         $prices = productPriceValues(['price' => $value]);
-        if (!$prices) throw new InvalidArgumentException('Harga maklun harus angka positif atau 0, maksimal 2 desimal.');
+        if (!$prices) throw new InvalidArgumentException($label . ' harus angka positif atau 0, maksimal 2 desimal.');
         return $prices[0];
     }
 
@@ -239,6 +248,126 @@ class GlobalProductController {
         return ['id' => $globalId, 'category' => $category, 'variants' => count($created)];
     }
 
+    private function provisionVariants($globalId, $input) {
+        $available = array_column($this->model->variants($globalId), null, 'id');
+        $ids = $input['provide_variant_ids'] ?? [];
+        $prices = $input['provide_variant_prices'] ?? [];
+        $recipes = $input['provide_recipes'] ?? [];
+        if (!is_array($ids) || !is_array($prices) || !is_array($recipes) || ($available && !$ids)) throw new InvalidArgumentException('Pilih minimal satu varian dan isi harga jualnya.');
+        $variants = [];
+        foreach ($ids as $id) {
+            if (!is_scalar($id) || !ctype_digit((string)$id) || !isset($available[$id])) throw new InvalidArgumentException('Varian tidak sesuai dengan produk global.');
+            $price = $prices[$id] ?? '';
+            if (!is_scalar($price) || trim((string)$price) === '') throw new InvalidArgumentException('Isi harga jual varian yang dipilih.');
+            $price = $this->price($price, false, 'Harga jual varian');
+            if ((float)$price <= 0) throw new InvalidArgumentException('Harga jual varian harus lebih dari 0.');
+            $options = json_decode($available[$id]['options_json'], true, 512, JSON_THROW_ON_ERROR);
+            $options = ProductVariantController::options(array_map([self::class, 'text'], array_keys($options)), array_map([self::class, 'text'], array_values($options)));
+            $rows = $recipes[$id] ?? [];
+            if (!is_array($rows) || count($rows) > 100) throw new InvalidArgumentException('Daftar nama meteran tidak valid.');
+            $components = [];
+            foreach ($rows as $row) {
+                if (!is_array($row) || !is_string($row['name'] ?? null) || !is_scalar($row['quantity'] ?? null)) throw new InvalidArgumentException('Nama meteran atau jumlah tidak valid.');
+                if (trim($row['name']) === '' && trim((string)$row['quantity']) === '') continue;
+                $name = ProductionComponentController::name($row['name']); $quantity = (string)$row['quantity'];
+                if (!preg_match('/^\d+(?:\.\d{1,4})?$/D', $quantity) || (float)$quantity <= 0 || (float)$quantity > 1000000) throw new InvalidArgumentException('Jumlah meteran harus lebih dari 0, maksimal 4 desimal.');
+                $components[$name] = round(($components[$name] ?? 0) + (float)$quantity, 4);
+                if ($components[$name] > 1000000) throw new InvalidArgumentException('Jumlah meteran terlalu besar.');
+            }
+            $variants[(int)$id] = ['options' => $options, 'price' => $price, 'components' => $components];
+        }
+        return $variants;
+    }
+
+    private function provideToAll($global, $stores, $input) {
+        if (self::text($global['category']) === '') throw new InvalidArgumentException('Isi kategori produk global sebelum menambahkan ke cabang.');
+        $global['unit_type'] = self::unit($global['unit_type']);
+        $price = $input['provide_price'] ?? '';
+        if (!is_scalar($price) || trim((string)$price) === '') throw new InvalidArgumentException('Isi harga jual untuk produk baru.');
+        $price = $this->price($price, false, 'Harga jual produk');
+        if (!$this->model->hasStockTracking() || !hasStockTracking($this->db, 'products')) throw new InvalidArgumentException('Siapkan kelola stok produk global dan produk cabang terlebih dahulu.');
+        $variants = $this->provisionVariants((int)$global['id'], $input);
+        $components = new ProductionComponentController($this->db); $componentMasters = $components->isAvailable();
+        $restricted = $variants ? $this->model->variantRestrictedProducts() : [];
+        $history = new ProductHistoryController($this->db);
+        $administrator = $history->isAvailable() ? $history->getAdministrator() : null;
+        $cache = []; $issues = []; $created = $connected = $added = $linked = $skipped = 0;
+        foreach ($stores as $storeRow) {
+            $store = (int)$storeRow['store_id'];
+            $locals = $this->model->localProducts($store, true);
+            $matches = array_values(array_filter($locals, fn($p) => (int)$p['global_product_id'] === (int)$global['id']));
+            if (!$matches) $matches = array_values(array_filter($locals, fn($p) => self::text($p['name']) === self::text($global['name']) && self::text($p['category']) === self::text($global['category'])));
+            if (count($matches) > 1 || ($matches && (self::unit($matches[0]['unit_type']) !== self::unit($global['unit_type']) || (!empty($matches[0]['global_product_id']) && (int)$matches[0]['global_product_id'] !== (int)$global['id'])))) {
+                $skipped++; if (count($issues) < 5) $issues[] = $storeRow['name'] . ': produk ganda, satuan berbeda, atau terhubung ke master lain';
+                continue;
+            }
+            $product = $matches[0]['product_id'] ?? 0;
+            if ($product && $variants && isset($restricted[$product])) {
+                $skipped++; if (count($issues) < 5) $issues[] = $storeRow['name'] . ': produk memakai paket atau konversi laser';
+                continue;
+            }
+            $current = $product ? $this->model->localVariants($store, $product, true) : [];
+            $groups = $current ? array_keys(json_decode($current[0]['options_json'], true, 512, JSON_THROW_ON_ERROR)) : [];
+            $names = array_map([self::class, 'text'], $groups); sort($names);
+            foreach ($variants as $variant) {
+                $incoming = array_keys($variant['options']); sort($incoming);
+                if ($groups && $incoming !== $names) {
+                    $skipped++; if (count($issues) < 5) $issues[] = $storeRow['name'] . ': jenis pilihan varian berbeda';
+                    continue 2;
+                }
+            }
+            if (!$product) {
+                $categories = array_values(array_filter($this->model->categoriesForStore($store), fn($c) => self::text($c['name']) === self::text($global['category'])));
+                if (count($categories) > 1) { $skipped++; if (count($issues) < 5) $issues[] = $storeRow['name'] . ': kategori ganda'; continue; }
+                $category = $categories ? $categories[0]['category_id'] : $this->model->createCategory($store, $global['category']);
+                $product = $this->model->createLocalProduct($store, $category, $global, $price);
+                saveStockTracking($this->db, 'products', $product, ['track_stock' => (int)tracksStock($global)]);
+                if ($administrator) $history->record($product, (int)$administrator['administrator_id']);
+                $created++; $cache[$store] = true;
+            } elseif (empty($matches[0]['global_product_id'])) {
+                $this->model->linkProduct($store, $product, $global['id']); $connected++; $cache[$store] = true;
+                foreach ($current as &$row) $row['global_variant_id'] = null;
+                unset($row);
+            }
+            foreach ($variants as $id => $variant) {
+                $key = self::variantKey(json_encode($variant['options'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+                $matches = array_values(array_filter($current, fn($v) => (int)$v['global_variant_id'] === $id));
+                if ($matches) continue;
+                $matches = array_values(array_filter($current, fn($v) => self::variantKey($v['options_json']) === $key));
+                if (count($matches) > 1 || ($matches && !empty($matches[0]['global_variant_id']))) {
+                    $skipped++; if (count($issues) < 5) $issues[] = $storeRow['name'] . ': varian ganda atau terhubung ke varian global lain';
+                    continue;
+                }
+                if ($matches) {
+                    $this->model->linkVariant($store, $product, $matches[0]['id'], $id); $linked++;
+                } else {
+                    $options = $variant['options'];
+                    if ($groups) {
+                        $options = [];
+                        foreach ($groups as $name) {
+                            $value = $variant['options'][self::text($name)];
+                            foreach ($current as $row) foreach (json_decode($row['options_json'], true, 512, JSON_THROW_ON_ERROR) as $existingName => $existingValue) {
+                                if (self::text($existingName) === self::text($name) && self::text($existingValue) === $value) { $value = $existingValue; break 2; }
+                            }
+                            $options[$name] = $value;
+                        }
+                    }
+                    $newId = $this->model->createLocalVariant($store, $product, $id, $options, $variant['price']);
+                    foreach ($variant['components'] as $name => $quantity) {
+                        $master = $componentMasters ? $components->findOrCreate($store, $name) : null;
+                        $this->model->addLocalRecipe($newId, $master['name'] ?? $name, $quantity, $master['id'] ?? null);
+                    }
+                    $current[] = ['id' => $newId, 'options_json' => json_encode($options, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'global_variant_id' => $id];
+                    $added++;
+                }
+                $cache[$store] = true;
+            }
+        }
+        $message = "$created produk dan $added varian baru ditambahkan ke " . count($cache) . " cabang. $connected produk dan $linked varian lama dihubungkan. Stok awal produk baru 0; harga yang sudah ada dipertahankan.";
+        if ($skipped) $message .= " $skipped dilewati: " . implode('; ', $issues) . ($skipped > count($issues) ? '; dan lainnya.' : '.');
+        return ['stores' => array_keys($cache), 'message' => $message];
+    }
+
     public function getLinkOptions() {
         if (!$this->canView()) { http_response_code(403); send_json_response(false, 'Halaman ini hanya untuk akun dengan akses ALL.'); }
         try {
@@ -266,7 +395,7 @@ class GlobalProductController {
 
     public function save() {
         if (!$this->canView()) { http_response_code(403); exit('Halaman ini hanya untuk akun dengan akses ALL.'); }
-        $transaction = $saved = false;
+        $transaction = $saved = $provided = false;
         $cacheStores = [];
         $globalId = filter_var($_POST['global_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         $store = filter_var($_POST['store_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
@@ -277,12 +406,17 @@ class GlobalProductController {
             if (!is_string($_POST['csrf'] ?? null) || empty($_SESSION['global_product_csrf'])
                 || !hash_equals($_SESSION['global_product_csrf'], $_POST['csrf'])) throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
             if (!$this->model->isAvailable()) throw new InvalidArgumentException('Jalankan SQL global_products.sql terlebih dahulu.');
-            if (!in_array($command, ['save', 'prices', 'failure_prices', 'variant_sale_prices', 'add_variant', 'import_product', 'link', 'match'], true)) throw new InvalidArgumentException('Aksi tidak valid.');
+            if (!in_array($command, ['save', 'prices', 'failure_prices', 'variant_sale_prices', 'add_variant', 'import_product', 'link', 'match', 'provide_all'], true)) throw new InvalidArgumentException('Aksi tidak valid.');
             $this->db->begin_transaction();
             $transaction = true;
+            $provisionStores = $command === 'provide_all' || ($command === 'add_variant' && ($_POST['add_to_stores'] ?? '') === '1') ? $this->model->stores(true) : [];
             $globals = array_column($this->model->all($command === 'import_product'), null, 'id');
             if ($globalId && !isset($globals[$globalId])) throw new InvalidArgumentException('Produk global tidak ditemukan.');
-            if ($command === 'import_product') {
+            if ($command === 'provide_all') {
+                if (!$globalId) throw new InvalidArgumentException('Pilih produk global terlebih dahulu.');
+                $result = $this->provideToAll($globals[$globalId], $provisionStores, $_POST);
+                $cacheStores = $result['stores']; $message = $result['message'];
+            } elseif ($command === 'import_product') {
                 $imported = $this->importProduct($store, $product, $globals);
                 $globalId = $imported['id']; $category = $imported['category'];
                 $message = 'Produk global beserta ' . $imported['variants'] . ' kombinasi varian berhasil ditambahkan. Produk sumber otomatis terhubung; tarif maklun dan kegagalan dimulai dari 0.';
@@ -330,8 +464,17 @@ class GlobalProductController {
                 foreach ($this->model->variants($globalId) as $variant) {
                     if (self::variantKey($variant['options_json']) === $combination) throw new InvalidArgumentException('Kombinasi varian global sudah ada.');
                 }
-                $this->model->addVariant($globalId, $json, hash('sha256', $combination));
-                $message = 'Varian global berhasil ditambahkan. Hubungkan ke varian cabang agar bisa digunakan.';
+                $variantId = $this->model->addVariant($globalId, $json, hash('sha256', $combination));
+                $message = 'Varian global berhasil ditambahkan.';
+                if (($_POST['add_to_stores'] ?? '') === '1') {
+                    $input = $_POST;
+                    $input['provide_variant_ids'] = [$variantId];
+                    $input['provide_variant_prices'] = [$variantId => $_POST['provide_new_price'] ?? ''];
+                    $input['provide_recipes'] = [$variantId => $_POST['provide_new_recipes'] ?? []];
+                    $result = $this->provideToAll($globals[$globalId], $provisionStores, $input);
+                    $cacheStores = $result['stores']; $provided = true;
+                    $message .= ' ' . $result['message'];
+                }
             } elseif (in_array($command, ['prices', 'failure_prices'], true)) {
                 if (!$globalId) throw new InvalidArgumentException('Pilih produk global terlebih dahulu.');
                 $saveMaklun = $command === 'prices';
@@ -420,8 +563,10 @@ class GlobalProductController {
                     $message = 'Hubungan produk global berhasil disimpan.';
                 }
             }
-            if (in_array($command, ['save', 'prices', 'failure_prices', 'add_variant', 'import_product'], true)) $cacheStores = array_column($this->model->linkedStores($globalId), 'store_id');
-            elseif (!in_array($command, ['match', 'variant_sale_prices'], true)) $cacheStores = [$store];
+            if (!$provided) {
+                if (in_array($command, ['save', 'prices', 'failure_prices', 'add_variant', 'import_product'], true)) $cacheStores = array_column($this->model->linkedStores($globalId), 'store_id');
+                elseif (!in_array($command, ['match', 'variant_sale_prices', 'provide_all'], true)) $cacheStores = [$store];
+            }
             $this->db->commit();
             $transaction = false;
             $saved = true;
@@ -435,6 +580,7 @@ class GlobalProductController {
             try {
                 $modules = $command === 'variant_sale_prices' ? ['products', 'product_variants', 'product_price_tiers', 'orders'] : ['products', 'failures'];
                 if ($command === 'import_product') $modules = ['products', 'product_variants', 'failures', 'orders'];
+                if ($command === 'provide_all' || $provided) $modules = ['products', 'categories', 'product_variants', 'production_components', 'failures', 'orders'];
                 if ($command === 'save' && ($scope ?? '') === 'linked') {
                     $modules[] = 'orders';
                     if (in_array('category', $fields, true)) $modules[] = 'categories';

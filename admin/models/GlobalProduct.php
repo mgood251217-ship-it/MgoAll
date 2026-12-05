@@ -110,8 +110,47 @@ class GlobalProduct {
         return $this->query('SELECT * FROM global_product_variants WHERE (? = 0 OR global_product_id = ?) ORDER BY id', [$product, $product]);
     }
 
-    public function stores() {
-        return $this->query('SELECT store_id, name FROM stores ORDER BY name, store_id');
+    public function stores($lock = false) {
+        return $this->query('SELECT store_id, name FROM stores ORDER BY ' . ($lock ? 'store_id FOR UPDATE' : 'name, store_id'));
+    }
+
+    public function provisionRecipes($id, $masters) {
+        $name = $masters ? 'COALESCE(m.name, c.name)' : 'c.name';
+        $join = $masters ? 'LEFT JOIN production_components m ON m.id = c.component_id AND m.store_id = v.store_id' : '';
+        return $this->query("SELECT v.id AS variant_id, v.global_variant_id, $name AS name, c.quantity
+            FROM product_variants v JOIN products p ON p.product_id = v.product_id AND p.store_id = v.store_id
+            JOIN global_product_variants g ON g.id = v.global_variant_id AND g.global_product_id = p.global_product_id
+            JOIN product_variant_components c ON c.variant_id = v.id $join
+            WHERE p.global_product_id = ? ORDER BY (v.store_id = 5) DESC, (v.store_id = 25) DESC, v.store_id, v.id, c.id", [$id]);
+    }
+
+    public function variantRestrictedProducts() {
+        $tables = $this->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME IN ('product_package', 'product_laser_conversion', 'product_bundles')");
+        $ids = [];
+        foreach ($tables as $table) foreach ($this->query('SELECT DISTINCT product_id FROM `' . $table['TABLE_NAME'] . '`') as $row) $ids[(int)$row['product_id']] = true;
+        return $ids;
+    }
+
+    public function createLocalProduct($store, $category, $global, $price) {
+        $this->query('INSERT INTO products (store_id, category_id, name, unit_type, price, stock, global_product_id) VALUES (?, ?, ?, ?, ?, 0, ?)',
+            [$store, $category, $global['name'], $global['unit_type'], $price, $global['id']]);
+        return (int)$this->db->insert_id;
+    }
+
+    public function createLocalVariant($store, $product, $global, $options, $price) {
+        $json = json_encode($options, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $key = json_encode(array_values($options), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->query('INSERT INTO product_variants (store_id, product_id, options_json, combination_key, price, global_variant_id) VALUES (?, ?, ?, SHA2(LOWER(?), 256), ?, ?)',
+            [$store, $product, $json, $key, $price, $global]);
+        return (int)$this->db->insert_id;
+    }
+
+    public function addLocalRecipe($variant, $name, $quantity, $component = null) {
+        $sql = 'INSERT INTO product_variant_components (variant_id, name, quantity' . ($component === null ? '' : ', component_id') . ') VALUES (?, ?, ?' . ($component === null ? '' : ', ?') . ')';
+        $params = [$variant, $name, $quantity];
+        if ($component !== null) $params[] = $component;
+        $this->query($sql, $params);
     }
 
     public function localProducts($store, $lock = false) {
