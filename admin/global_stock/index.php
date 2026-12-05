@@ -181,7 +181,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                             <tr>
                                 <th rowspan="2">No</th>
                                 <th rowspan="2">Jenis Bahan</th>
-                                <th rowspan="2">UK</th>
+                                <th rowspan="2">Varian / Satuan</th>
                                 <th rowspan="2">Harga</th> <th rowspan="2" class="bg-awal text-dark">SA (Awal)</th>
                                 <?php for ($i = 1; $i <= $days_in_month; $i++): ?>
                                     <th colspan="2"><?= $i ?></th>
@@ -220,7 +220,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                                 <?php endif; ?>
                                 
                                 <td class="hover-container">
-                                    <?= htmlspecialchars($s['size']) ?>
+                                    <?= htmlspecialchars($s['variant'] !== '' ? $s['variant'] . ' / ' . $s['unit_type'] : $s['unit_type']) ?>
                                 </td>
 
                                 <td class="text-end text-success fw-bold">
@@ -239,7 +239,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                                     
                                     echo "<td class='update-cell text-primary fw-bold' 
                                             data-id='{$id}' 
-                                            data-name='" . htmlspecialchars($s['name']) . " (" . htmlspecialchars($s['size']) . ")' 
+                                            data-name='" . htmlspecialchars(globalStockItemLabel($s)) . "'
                                             data-date='{$date_str}' 
                                             data-type='sm' 
                                             data-sm='{$sm}' 
@@ -250,7 +250,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
 
                                     echo "<td class='update-cell text-danger fw-bold' 
                                             data-id='{$id}' 
-                                            data-name='" . htmlspecialchars($s['name']) . " (" . htmlspecialchars($s['size']) . ")' 
+                                            data-name='" . htmlspecialchars(globalStockItemLabel($s)) . "'
                                             data-date='{$date_str}' 
                                             data-type='sk' 
                                             data-sm='{$sm}' 
@@ -300,7 +300,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                             <th class="ps-3">Tanggal</th>
                             <th>Status</th>
                             <th>Toko Terkait</th>
-                            <th>Barang (UK)</th>
+                            <th>Barang / Varian / Satuan</th>
                             <th class="text-center pe-3">Qty</th>
                         </tr>
                     </thead>
@@ -327,7 +327,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                                             Dari: <strong><?= htmlspecialchars($del['from_store']) ?></strong>
                                         <?php endif; ?>
                                     </td>
-                                    <td><?= htmlspecialchars($del['item_name']) ?> (<?= htmlspecialchars($del['item_size']) ?>)</td>
+                                    <td><?= htmlspecialchars(globalStockItemLabel($del, 'item_')) ?></td>
                                     <td class="text-center pe-3 fw-bold"><?= floatval($del['qty']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -367,7 +367,7 @@ $theme_colors = ['primary', 'success', 'danger', 'info', 'warning', 'secondary',
                             <option value="">-- Pilih Barang Stok --</option>
                             <?php foreach ($stocks_list as $s): ?>
                                 <option value="<?= $s['id'] ?>">
-                                    <?= htmlspecialchars($s['category_name']) ?> - <?= htmlspecialchars($s['name']) ?> (UK: <?= htmlspecialchars($s['size']) ?>)
+                                    <?= htmlspecialchars($s['category_name']) ?> - <?= htmlspecialchars(globalStockItemLabel($s)) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -522,7 +522,7 @@ document.getElementById('btnExportExcel').addEventListener('click', async () => 
 
             h1.getCell(1).value = 'No'; sheet.mergeCells(currentRow, 1, currentRow + 1, 1);
             h1.getCell(2).value = 'Jenis Bahan'; sheet.mergeCells(currentRow, 2, currentRow + 1, 2);
-            h1.getCell(3).value = 'UK'; sheet.mergeCells(currentRow, 3, currentRow + 1, 3);
+            h1.getCell(3).value = 'Varian / Satuan'; sheet.mergeCells(currentRow, 3, currentRow + 1, 3);
             
             // PERUBAHAN EXCEL: Kolom Header Harga dan Geser SA Awal
             h1.getCell(4).value = 'Harga'; sheet.mergeCells(currentRow, 4, currentRow + 1, 4);
@@ -580,7 +580,7 @@ document.getElementById('btnExportExcel').addEventListener('click', async () => 
                         r.getCell(2).value = itemName;
                     }
 
-                    r.getCell(3).value = s.size;
+                    r.getCell(3).value = [s.variant, s.unit_type].filter(Boolean).join(' / ');
                     
                     // PERUBAHAN EXCEL: Kolom Harga diekspor
                     r.getCell(4).value = parseFloat(s.price) || 0;
@@ -651,7 +651,7 @@ document.getElementById('btnExportExcel').addEventListener('click', async () => 
 
         sheet.getColumn(1).width = 6;
         sheet.getColumn(2).width = 30;
-        sheet.getColumn(3).width = 12;
+        sheet.getColumn(3).width = 20;
         sheet.getColumn(4).width = 15; // PERUBAHAN: Lebar kolom harga
         sheet.getColumn(5).width = 12; // SA Awal
 
@@ -716,7 +716,7 @@ document.getElementById('btnExportExcel').addEventListener('click', async () => 
             r2++;
 
             // Header Tabel
-            const headers = ['No', 'Tanggal', 'Nama Barang', 'Ukuran', 'Qty', 'Harga Satuan', 'Total Harga'];
+            const headers = ['No', 'Tanggal', 'Nama Barang', 'Varian / Satuan', 'Qty', 'Harga Satuan', 'Total Harga'];
             const hr = sheet2.getRow(r2);
             headers.forEach((h, i) => {
                 const cell = hr.getCell(i + 1);
@@ -755,7 +755,7 @@ document.getElementById('btnExportExcel').addEventListener('click', async () => 
                     row.getCell(1).value = no++;
                     row.getCell(2).value = tgl; 
                     row.getCell(3).value = d.item_name;
-                    row.getCell(4).value = d.item_size;
+                    row.getCell(4).value = [d.item_variant, d.item_unit_type].filter(Boolean).join(' / ');
                     row.getCell(5).value = qty;
                     row.getCell(6).value = price;
                     row.getCell(7).value = total;
@@ -832,7 +832,7 @@ document.getElementById('btnExportExcel').addEventListener('click', async () => 
         sheet2.getColumn(1).width = 6;
         sheet2.getColumn(2).width = 15;
         sheet2.getColumn(3).width = 35;
-        sheet2.getColumn(4).width = 15;
+        sheet2.getColumn(4).width = 22;
         sheet2.getColumn(5).width = 8;
         sheet2.getColumn(6).width = 15;
         sheet2.getColumn(7).width = 18;
@@ -864,7 +864,7 @@ document.getElementById('to_store_select').addEventListener('change', function()
             filteredStocks.forEach(stock => {
                 const opt = document.createElement('option');
                 opt.value = stock.id;
-                opt.textContent = `${stock.category_name} - ${stock.name} (UK: ${stock.size})`;
+                opt.textContent = `${stock.category_name} - ${stock.name} / ${[stock.variant, stock.unit_type].filter(Boolean).join(' / ')}`;
                 targetSelect.appendChild(opt);
             });
         }

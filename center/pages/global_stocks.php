@@ -34,16 +34,16 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             <?php for ($day = $from; $day <= $until; $day++): ?><col><?php endfor; ?>
             <col class="stock-col-balance">
         </colgroup>
-        <thead><tr><th>No</th><th>Barang / Ukuran</th><th>Harga</th><th title="Stok awal bulan">Awal</th><th title="Masuk / Keluar">M/K</th>
+        <thead><tr><th>No</th><th>Barang / Varian</th><th>Harga</th><th title="Stok awal bulan">Awal</th><th title="Masuk / Keluar">M/K</th>
             <?php for ($day = $from; $day <= $until; $day++): $date = $data['month'] . '-' . str_pad((string)$day, 2, '0', STR_PAD_LEFT); ?><th class="stock-day <?= $date === $data['today'] ? 'is-today' : '' ?>" title="<?= $date ?>"><?= $day ?></th><?php endfor; ?>
             <th title="Stok akhir bulan">Akhir</th>
         </tr></thead>
         <tbody><?php foreach ($rows as $row): ?>
             <tr class="stock-row-in">
                 <td rowspan="2" class="stock-no"><?= ++$rowNumber ?></td>
-                <th rowspan="2" scope="row" class="stock-item"><strong><?= $escape($row['name']) ?></strong><?php if ($row['size'] !== '' && $row['size'] !== '-'): ?><small><?= $escape($row['size']) ?></small><?php endif; ?>
+                <th rowspan="2" scope="row" class="stock-item"><strong><?= $escape($row['name']) ?></strong><small><?= $escape($row['variant'] !== '' ? $row['variant'] . ' / ' . $row['unit_type'] : $row['unit_type']) ?></small>
                     <div class="stock-item-actions">
-                        <?php if ($permissions['edit_global_stock']): ?><button type="button" class="stock-text-action" data-bs-toggle="modal" data-bs-target="#stockItemModal" data-stock="<?= $escape(json_encode(['id' => $row['id'], 'name' => $row['name'], 'size' => $row['size'], 'price' => $row['price'], 'category_id' => $row['global_stock_category_id']])) ?>">Edit</button><?php endif; ?>
+                        <?php if ($permissions['edit_global_stock']): ?><button type="button" class="stock-text-action" data-bs-toggle="modal" data-bs-target="#stockItemModal" data-stock="<?= $escape(json_encode(['id' => $row['id'], 'name' => $row['name'], 'variant' => $row['variant'], 'unit_type' => $row['unit_type'], 'price' => $row['price'], 'category_id' => $row['global_stock_category_id']])) ?>">Edit</button><?php endif; ?>
                         <?php if ($permissions['delete_global_stock']): ?><button type="button" class="stock-text-action stock-delete-action" data-bs-toggle="modal" data-bs-target="#stockDeleteModal" data-action="delete_global_stock" data-id="<?= (int)$row['id'] ?>" data-label="<?= $escape($row['name']) ?>">Hapus</button><?php endif; ?>
                     </div>
                 </th>
@@ -91,7 +91,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
                     <?php foreach ($data['categories'] as $category): ?><option value="<?= (int)$category['id'] ?>" <?= (int)$category['id'] === $data['category'] ? 'selected' : '' ?>><?= $escape($category['name']) ?><?= $categoryCounts[$category['name']] > 1 ? ' (#' . (int)$category['id'] . ')' : '' ?></option><?php endforeach; ?>
                 </select>
             </div><?php else: ?><input type="hidden" name="category_id" value="<?= $data['category'] ?>"><?php endif; ?>
-            <div class="form-group"><label for="stockSearch">Cari</label><input type="search" id="stockSearch" name="search" class="form-control" maxlength="200" value="<?= $escape($data['search']) ?>" placeholder="<?= $isStock ? 'Nama atau ukuran barang' : 'Barang atau nama cabang' ?>"></div>
+            <div class="form-group"><label for="stockSearch">Cari</label><input type="search" id="stockSearch" name="search" class="form-control" maxlength="200" value="<?= $escape($data['search']) ?>" placeholder="<?= $isStock ? 'Nama, varian atau satuan' : 'Barang atau nama cabang' ?>"></div>
             <button type="submit" class="btn-primary-custom" <?= !$data['stores'] ? 'disabled' : '' ?>>Tampilkan</button>
         </form>
     </div>
@@ -117,11 +117,11 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         <?php endforeach; ?>
     <?php else: ?>
         <div class="table-container"><div class="table-scroll"><table class="table-modern stock-deliveries">
-            <thead><tr><th>No</th><th>Tanggal</th><th>Jenis</th><th>Barang / Ukuran</th><th>Dari Cabang</th><th>Ke Cabang</th><th>Jumlah</th></tr></thead>
+            <thead><tr><th>No</th><th>Tanggal</th><th>Jenis</th><th>Barang / Varian</th><th>Dari Cabang</th><th>Ke Cabang</th><th>Jumlah</th></tr></thead>
             <tbody><?php foreach ($data['rows'] as $row): $outgoing = (int)$row['sender_id'] === $data['store']; ?><tr>
                 <td><?= ++$number ?></td><td class="stock-date"><?= $escape(date('d M Y', strtotime($row['date']))) ?></td>
                 <td><span class="<?= $outgoing ? 'stock-out' : 'stock-in' ?>"><?= $outgoing ? 'Keluar' : 'Masuk' ?></span></td>
-                <td><strong><?= $escape($row['item_name']) ?></strong><?php if ($row['item_size'] !== '' && $row['item_size'] !== '-'): ?><small><?= $escape($row['item_size']) ?></small><?php endif; ?></td>
+                <td><strong><?= $escape($row['item_name']) ?></strong><small><?= $escape($row['item_variant'] !== '' ? $row['item_variant'] . ' / ' . $row['item_unit_type'] : $row['item_unit_type']) ?></small></td>
                 <td><?= $escape($row['from_store']) ?></td><td><?= $escape($row['to_store']) ?></td><td class="stock-balance"><?= format_stock($row['qty']) ?></td>
             </tr><?php endforeach; ?></tbody>
         </table></div></div>
@@ -136,7 +136,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockImportTitle">Impor CSV Barang</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
         <div class="modal-body modal-body-custom">
             <p>Toko: <strong><?= $escape($data['storeName']) ?></strong></p>
-            <p>Gunakan format Ekspor CSV: Nama Kategori, Nama Barang, Ukuran, Harga Dasar.</p>
+            <p>Gunakan format Ekspor CSV: Nama Kategori, Nama Barang, Varian, Satuan, Harga Dasar. CSV lama dengan kolom Ukuran tetap diterima.</p>
             <p>Barang baru ditambahkan. Harga barang yang sama diperbarui jika harga CSV lebih dari 0. Jumlah stok dan riwayat tetap.</p>
             <label for="stockCsvFile" class="form-label-custom">File CSV (UTF-8)</label><input type="file" name="csv_file" id="stockCsvFile" accept=".csv,text/csv" class="form-control-custom" required>
         </div>
@@ -153,8 +153,9 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
                 <p><?= $escape($data['storeName']) ?></p>
                 <div class="mb-3"><label for="stockItemName" class="form-label-custom">Nama Barang</label><input id="stockItemName" name="name" class="form-control-custom" maxlength="255" required></div>
                 <div class="mb-3"><label for="stockItemCategory" class="form-label-custom">Kategori</label><select id="stockItemCategory" name="category_id" class="form-control-custom" required><?php foreach ($data['categories'] as $category): ?><option value="<?= (int)$category['id'] ?>"><?= $escape($category['name']) ?><?= $categoryCounts[$category['name']] > 1 ? ' (#' . (int)$category['id'] . ')' : '' ?></option><?php endforeach; ?></select></div>
-                <div class="mb-3"><label for="stockItemSize" class="form-label-custom">Ukuran / Satuan</label><input id="stockItemSize" name="size" class="form-control-custom" maxlength="255" placeholder="Contoh: ROLL atau PCS"></div>
-                <div><label for="stockItemPrice" class="form-label-custom">Harga</label><input id="stockItemPrice" name="price" type="number" min="0" step="0.01" class="form-control-custom" value="0" required></div>
+                <div class="mb-3"><label for="stockItemVariant" class="form-label-custom">Varian (opsional)</label><input id="stockItemVariant" name="variant" class="form-control-custom" maxlength="255" placeholder="Contoh: Y, CMYK, lebar 1,6 m"></div>
+                <div class="mb-3"><label for="stockItemUnit" class="form-label-custom">Satuan Stok</label><select id="stockItemUnit" name="unit_type" class="form-control-custom" required><?php foreach (['PCS', 'ROLL', 'LEMBAR', 'RIM', 'SET', 'PAK', 'BOX', 'BOTOL', 'KG', 'GRAM', 'M', 'CM', 'LITER', 'ML'] as $unit): ?><option value="<?= $unit ?>"><?= $unit ?></option><?php endforeach; ?></select></div>
+                <div><label for="stockItemPrice" class="form-label-custom">Harga per Satuan</label><input id="stockItemPrice" name="price" type="number" min="0" step="0.01" class="form-control-custom" value="0" required></div>
             </div>
             <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Simpan</button></div>
         </form>
@@ -193,10 +194,17 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
     document.getElementById('stockItemModal').addEventListener('show.bs.modal', event => {
         const row = event.relatedTarget?.dataset.stock ? JSON.parse(event.relatedTarget.dataset.stock) : null;
         itemForm.reset();
+        const unitSelect = itemForm.elements.unit_type;
+        unitSelect.querySelectorAll('[data-current-unit]').forEach(option => option.remove());
+        if (row && !Array.from(unitSelect.options).some(option => option.value === row.unit_type)) {
+            const option = new Option(row.unit_type, row.unit_type);
+            option.dataset.currentUnit = '1';
+            unitSelect.add(option);
+        }
         itemForm.action = actionUrl + (row ? 'edit_global_stock' : 'add_global_stock');
         document.getElementById('stockItemTitle').textContent = row ? 'Edit Barang' : 'Tambah Barang';
         itemForm.elements.id.value = row?.id ?? '';
-        for (const name of ['name', 'size', 'price', 'category_id']) {
+        for (const name of ['name', 'variant', 'unit_type', 'price', 'category_id']) {
             if (row) itemForm.elements[name].value = row[name];
         }
         if (!row && <?= (int)$data['category'] ?>) itemForm.elements.category_id.value = <?= (int)$data['category'] ?>;
