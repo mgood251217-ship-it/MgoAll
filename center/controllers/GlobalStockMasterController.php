@@ -203,6 +203,7 @@ class GlobalStockMasterController {
                     $localId = $this->integer($input['local_id'] ?? null, 1);
                     $local = $stock->getGlobalStocksByStoreId($localId, $store, true);
                     if (!$local) throw new DomainException('Barang tidak tersedia pada toko ini.');
+                    if (array_key_exists('expected_master_id', $input) && $this->integer($input['expected_master_id']) !== (int)($local['global_stock_master_id'] ?? 0)) throw new DomainException('Hubungan barang sudah berubah. Muat ulang halaman sebelum menyimpan.');
                     if ($global && $local['unit_type'] !== $global['unit_type']) throw new DomainException('Satuan barang cabang dan global harus sama.');
                     foreach ($master ? $this->model->linkedInStore($store, $master) : [] as $row) if ((int)$row['id'] !== $localId) throw new DomainException('Sudah ada barang lain yang terhubung pada toko ini. Gabungkan barang melalui Migrasi di Stok Opname.');
                     $this->model->link($store, $localId, $master); $message = $master ? 'Barang cabang dihubungkan.' : 'Hubungan barang dilepaskan.';
@@ -225,14 +226,16 @@ class GlobalStockMasterController {
     }
 
     public function save() {
-        try { $_SESSION['stock_master_success'] = $this->execute($_POST); }
+        $returnToStock = ($_POST['return_to'] ?? '') === 'stock_opname' && ($_POST['command'] ?? '') === 'link';
+        $prefix = $returnToStock ? 'global_stock_' : 'stock_master_';
+        try { $_SESSION[$prefix . 'success'] = $this->execute($_POST); }
         catch (Throwable $e) {
             error_log('Stock master: ' . $e->getMessage());
-            $_SESSION['stock_master_error'] = $e instanceof InvalidArgumentException || $e instanceof DomainException ? $e->getMessage() : 'Perubahan gagal disimpan. Seluruh perubahan dibatalkan.';
+            $_SESSION[$prefix . 'error'] = $e instanceof InvalidArgumentException || $e instanceof DomainException ? $e->getMessage() : 'Perubahan gagal disimpan. Seluruh perubahan dibatalkan.';
         }
         $filters = [];
-        foreach (['tab', 'store_id', 'category_id', 'search'] as $key) if (is_string($_POST['return_' . $key] ?? null)) $filters[$key] = $_POST['return_' . $key];
+        foreach ($returnToStock ? ['tab', 'store_id', 'category_id', 'search', 'month'] : ['tab', 'store_id', 'category_id', 'search'] as $key) if (is_string($_POST['return_' . $key] ?? null)) $filters[$key] = $_POST['return_' . $key];
         $base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
-        header('Location: ' . ($base ? '/' . $base : '') . '/global-stock-masters?' . http_build_query($filters), true, 303); exit;
+        header('Location: ' . ($base ? '/' . $base : '') . ($returnToStock ? '/global-stocks?' : '/global-stock-masters?') . http_build_query($filters), true, 303); exit;
     }
 }
