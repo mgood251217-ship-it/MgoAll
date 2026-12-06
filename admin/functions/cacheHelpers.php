@@ -7,24 +7,57 @@ function writeMgoCacheFile($filePath, $update) {
         finally { restore_error_handler(); }
         if (!$created && !is_dir($directory)) throw new RuntimeException('Folder cache tidak dapat dibuat.');
     }
-    $file = fopen($filePath, 'c+');
-    if (!$file) throw new RuntimeException('File cache tidak dapat dibuka.');
-    try {
-        if (!flock($file, LOCK_EX)) throw new RuntimeException('File cache tidak dapat dikunci.');
-        $stat = fstat($file);
-        $data = json_decode(stream_get_contents($file), true);
-        $updated = $update(is_array($data) ? $data : [], $stat['mtime']);
-        $json = json_encode($updated, JSON_THROW_ON_ERROR);
-        rewind($file);
-        if (!ftruncate($file, 0)) throw new RuntimeException('File cache tidak dapat diperbarui.');
-        $offset = 0;
-        while ($offset < strlen($json)) {
-            $written = fwrite($file, substr($json, $offset));
-            if (!$written) throw new RuntimeException('Penulisan cache tidak selesai.');
-            $offset += $written;
+    // Kunci yang sama dengan Node, tanpa menjalankan proses PHP dari Express.
+    $lockPath = $filePath . '.node-lock';
+    $deadline = microtime(true) + 5;
+    $lock = false;
+    while (!$lock) {
+        $lock = @fopen($lockPath, 'x');
+        if ($lock) break;
+        clearstatcache(true, $lockPath);
+        $pid = (int) @file_get_contents($lockPath);
+        if ($pid > 0 && function_exists('posix_kill') && !@posix_kill($pid, 0) && posix_get_last_error() === 3) {
+            @unlink($lockPath);
+            continue;
         }
-        fflush($file);
-    } finally { flock($file, LOCK_UN); fclose($file); }
+        if (microtime(true) >= $deadline) throw new RuntimeException('File cache sedang digunakan.');
+        usleep(10000);
+    }
+    $temporary = null;
+    $released = false;
+    $release = function () use ($lock, $lockPath, &$released) {
+        if ($released) return;
+        $released = true;
+        fclose($lock);
+        $deadline = microtime(true) + 1;
+        while (!@unlink($lockPath)) {
+            clearstatcache(true, $lockPath);
+            if (!is_file($lockPath)) return;
+            if (microtime(true) >= $deadline) throw new RuntimeException('Kunci cache tidak dapat dilepas.');
+            usleep(10000);
+        }
+    };
+    register_shutdown_function($release);
+    try {
+        fwrite($lock, (string) getmypid());
+        fflush($lock);
+        clearstatcache(true, $filePath);
+        $exists = is_file($filePath);
+        $modified = $exists ? filemtime($filePath) : time();
+        $data = $exists ? json_decode(file_get_contents($filePath), true) : [];
+        $updated = $update(is_array($data) ? $data : [], $modified);
+        $json = json_encode($updated, JSON_THROW_ON_ERROR);
+        $temporary = $filePath . '.' . bin2hex(random_bytes(16)) . '.tmp';
+        if (file_put_contents($temporary, $json) !== strlen($json)) throw new RuntimeException('Penulisan cache tidak selesai.');
+        $renameDeadline = microtime(true) + 1;
+        while (!@rename($temporary, $filePath)) {
+            if (microtime(true) >= $renameDeadline) throw new RuntimeException('File cache tidak dapat diperbarui.');
+            usleep(10000);
+        }
+    } finally {
+        if ($temporary !== null && is_file($temporary)) @unlink($temporary);
+        $release();
+    }
 }
 
 function updateStoreCache($store_id, $module, $realtime = true) {
