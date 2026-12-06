@@ -40,15 +40,15 @@ class PromotionController {
             foreach ($all as $p) if ((int)$p['product_id'] === $selected) $product = $p;
             if (!array_key_exists('category_id', $_GET) && $product) $category = (int)$product['category_id'];
             if (!in_array($category, array_column($categories, 'category_id'))) $category = 0;
-            $products = array_values(array_filter($all, function ($p) use ($category) { return (int)$p['category_id'] === $category; }));
-            if (!$product || (int)$product['category_id'] !== $category) { $selected = 0; $product = null; }
+            $products = $all;
+            if (!$product || ($category && (int)$product['category_id'] !== $category)) { $selected = 0; $product = null; }
             if ($ready) {
                 $rule = $this->promotions->rule($store, $selected);
                 $stmt = $this->db->prepare('SELECT r.*, p.name AS product_name, p.category_id, p.unit_type, c.name AS category
                     FROM product_promotions r LEFT JOIN products p ON p.product_id = r.product_id AND p.store_id = r.store_id
                     LEFT JOIN categories c ON c.category_id = p.category_id AND c.store_id = p.store_id
-                    WHERE r.store_id = ? AND (? = 0 OR p.category_id = ?) ORDER BY c.name, p.name, r.product_id');
-                $stmt->bind_param('iii', $store, $category, $category); $stmt->execute();
+                    WHERE r.store_id = ? ORDER BY c.name, p.name, r.product_id');
+                $stmt->bind_param('i', $store); $stmt->execute();
                 $rules = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
             }
         }
