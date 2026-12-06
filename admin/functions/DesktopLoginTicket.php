@@ -3,6 +3,7 @@
 final class DesktopLoginTicket {
     private $db;
     private $path;
+    private $databaseTickets;
 
     public function __construct($db, $path = null) {
         $this->db = $db;
@@ -54,6 +55,16 @@ final class DesktopLoginTicket {
     public function issue($administratorId, $storeId, $userId = null) {
         $user = $userId === null ? $this->owner($administratorId, $storeId) : $this->user($administratorId, $storeId, $userId);
         $ticket = bin2hex(random_bytes(32));
+        if ($this->hasDatabaseTickets()) {
+            $now = time(); $expires = $now + 120; $key = hash('sha256', $ticket);
+            $type = $userId === null ? 'store' : 'user'; $selectedUser = (int)$user['user_id'];
+            $stmt = $this->db->prepare('DELETE FROM desktop_login_tickets WHERE expires_at <= ?');
+            $stmt->bind_param('i', $now); $stmt->execute(); $stmt->close();
+            $stmt = $this->db->prepare('INSERT INTO desktop_login_tickets (id,administrator_id,store_id,user_id,type,expires_at) VALUES (?,?,?,?,?,?)');
+            $stmt->bind_param('siiisi', $key, $administratorId, $storeId, $selectedUser, $type, $expires);
+            $stmt->execute(); $stmt->close();
+            return $ticket;
+        }
         $this->update(function (&$entries) use ($ticket, $administratorId, $storeId, $user, $userId) {
             if (count($entries) >= 2000) throw new RuntimeException('Penyimpanan tiket penuh.');
             $entries[hash('sha256', $ticket)] = [
@@ -69,7 +80,8 @@ final class DesktopLoginTicket {
         if (!is_string($ticket) || !preg_match('/^[a-f0-9]{64}$/D', $ticket)) {
             throw new InvalidArgumentException('Tautan MGO tidak valid. Klik Kelola kembali dari Center.');
         }
-        $entry = $this->update(function (&$entries) use ($ticket) {
+        $entry = $this->hasDatabaseTickets() ? $this->consumeDatabaseTicket($ticket) : null;
+        if (!$entry) $entry = $this->update(function (&$entries) use ($ticket) {
             $key = hash('sha256', $ticket);
             $entry = $entries[$key] ?? null;
             unset($entries[$key]);
@@ -82,6 +94,27 @@ final class DesktopLoginTicket {
         if ((int)$user['user_id'] !== $entry['user_id']) throw new InvalidArgumentException('Manager toko telah berubah. Klik Kelola kembali dari Center.');
         $user['administrator_id'] = (int)$entry['administrator_id'];
         return $user;
+    }
+
+    private function hasDatabaseTickets() {
+        if ($this->databaseTickets === null) {
+            $row = $this->db->query("SELECT EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='desktop_login_tickets') AS ready")->fetch_assoc();
+            $this->databaseTickets = (bool)$row['ready'];
+        }
+        return $this->databaseTickets;
+    }
+
+    private function consumeDatabaseTicket($ticket) {
+        $key = hash('sha256', $ticket);
+        $this->db->begin_transaction();
+        try {
+            $stmt = $this->db->prepare('SELECT * FROM desktop_login_tickets WHERE id=? FOR UPDATE');
+            $stmt->bind_param('s', $key); $stmt->execute(); $row = $stmt->get_result()->fetch_assoc(); $stmt->close();
+            $stmt = $this->db->prepare('DELETE FROM desktop_login_tickets WHERE id=?');
+            $stmt->bind_param('s', $key); $stmt->execute(); $stmt->close();
+            $this->db->commit();
+        } catch (Throwable $e) { $this->db->rollback(); throw $e; }
+        return $row && (int)$row['expires_at'] > time() ? $row : null;
     }
 
     private function update($callback) {

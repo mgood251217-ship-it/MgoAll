@@ -36,6 +36,10 @@ class AuthController {
         }
 
         require_once __DIR__ . '/../middleware/init_auth.php';
+        // Sesi lama yang sah juga perlu cookie bertanda tangan untuk API Express.
+        if (empty($_COOKIE['user_auth_sig']) && isset($_SESSION['user'])) {
+            $this->setUserCookie($_SESSION['user']);
+        }
         if ($foto) {
             $fotoLink = $_ENV['BASE_URL_UPLOAD'] . '/image/user/' . $foto;
         }else{
