@@ -65,7 +65,8 @@ function updateStoreCache($store_id, $module, $realtime = true) {
     if (!$modules) return;
     $filePath = $_ENV['BASE_PATH_UPLOAD'] . '/temp/dataset/store_' . $store_id . '.json';
     $notificationVersion = null;
-    writeMgoCacheFile($filePath, function ($data) use ($modules, &$notificationVersion) {
+    $orderVersion = null;
+    writeMgoCacheFile($filePath, function ($data) use ($modules, &$notificationVersion, &$orderVersion) {
         // Satu versi baru selalu lebih tinggi dari seluruh penanda sebelumnya.
         // Ini menjaga pembaca lama yang membandingkan beberapa modul memakai MAX.
         $version = time();
@@ -74,23 +75,32 @@ function updateStoreCache($store_id, $module, $realtime = true) {
         }
         foreach ($modules as $name) $data[$name . '_updated_at'] = $version;
         $notificationVersion = $data['notifications_updated_at'] ?? 0;
+        $orderVersion = $data['orders_updated_at'] ?? 0;
         return $data;
     });
     if ($realtime && in_array('notifications', $modules, true)) {
         require_once __DIR__ . '/AblyNotifications.php';
         AblyNotifications::changed($store_id, $notificationVersion);
     }
+    if ($realtime && in_array('orders', $modules, true)) {
+        require_once __DIR__ . '/AblyNotifications.php';
+        AblyNotifications::ordersChanged($store_id, $orderVersion);
+    }
 }
 
 function updateOrderTrigger($store_id, $order_id) {
     $filePath = $_ENV['BASE_PATH_UPLOAD'] . '/temp/orders/store_' . $store_id . '.json';
-    writeMgoCacheFile($filePath, function ($data, $modified) use ($order_id) {
+    $version = null;
+    writeMgoCacheFile($filePath, function ($data, $modified) use ($order_id, &$version) {
         if (date('Y-m-d', $modified) !== date('Y-m-d')) $data = [];
         $data[(string)$order_id] = max(time(), (int)($data[(string)$order_id] ?? 0) + 1);
+        $version = $data[(string)$order_id];
         $expireTime = time() - 86400;
         foreach ($data as $id => $timestamp) if ($timestamp < $expireTime) unset($data[$id]);
         return $data;
     });
+    require_once __DIR__ . '/AblyNotifications.php';
+    AblyNotifications::ordersChanged($store_id, $version);
 }
 
 // Menumpang respons API; tidak menghitung notifikasi atau membaca database.

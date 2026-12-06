@@ -2,6 +2,7 @@
 
 final class AblyNotifications {
     private static $pending = [];
+    private static $orders = [];
 
     private static function key() { return $_ENV['ABLY_API_KEY'] ?? (getenv('ABLY_API_KEY') ?: ''); }
     private static function channel($store) {
@@ -25,21 +26,34 @@ final class AblyNotifications {
     // Dipanggil sesudah commit/cache; satu batch pada akhir request Center/PHP.
     public static function changed($store, $version) {
         if (!self::key()) return;
-        if (!self::$pending) register_shutdown_function(static function () {
+        if (!self::$pending && !self::$orders) register_shutdown_function(static function () {
             if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
             self::flush();
         });
         self::$pending[(int)$store] = max((int)$version, self::$pending[(int)$store] ?? 0);
     }
+    public static function ordersChanged($store, $version) {
+        if (!self::key()) return;
+        if (!self::$pending && !self::$orders) register_shutdown_function(static function () {
+            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+            self::flush();
+        });
+        self::$orders[(int)$store] = max((int)$version, self::$orders[(int)$store] ?? 0);
+    }
     public static function flush() {
-        if (!self::$pending) return;
+        if (!self::$pending && !self::$orders) return;
         try {
             $batch = [];
             foreach (self::$pending as $store => $version) {
                 $batch[] = ['channels' => self::channel($store), 'messages' => ['name' => 'changed',
                     'data' => ['store_id' => $store, 'version' => $version]]];
             }
+            foreach (self::$orders as $store => $version) {
+                $batch[] = ['channels' => self::channel($store), 'messages' => ['name' => 'orders_changed',
+                    'data' => ['store_id' => $store, 'version' => $version]]];
+            }
             self::$pending = [];
+            self::$orders = [];
             $body = json_encode($batch, JSON_THROW_ON_ERROR);
             $caBundle = $_ENV['ABLY_CA_BUNDLE'] ?? (getenv('ABLY_CA_BUNDLE') ?: '');
             // Apache XAMPP dapat memuat OpenSSL tanpa ekstensi cURL.
