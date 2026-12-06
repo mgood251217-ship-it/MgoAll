@@ -852,7 +852,8 @@ a {
 }
 .global-product-modal .btn-close, .global-finishing-modal .btn-close, .price-tier-modal .btn-close, .promotion-modal .btn-close, .package-price-modal .btn-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; color: var(--color-text); font-size: 24px; line-height: 1; opacity: .75; }
 .price-tier-modal .table-modern { min-width: 0; table-layout: fixed; }
-.price-tier-modal [hidden], .promotion-modal [hidden], .package-price-modal [hidden] { display: none !important; }
+.price-tier-modal [hidden], .promotion-modal [hidden], .package-price-modal [hidden], .laser-conversion-modal [hidden] { display: none !important; }
+.laser-conversion-modal .btn-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; color: var(--color-text); font-size: 24px; line-height: 1; opacity: .75; }
 .package-price-modal .bundle-editor-table { table-layout: fixed; min-width: 1000px; }
 .bundle-editor-table th:first-child { width: 25%; }
 .bundle-editor-table th:nth-child(2) { width: 18%; }

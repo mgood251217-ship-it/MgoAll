@@ -20,24 +20,22 @@ $laserOptions = function ($selected = 0) use ($data, $escape) {
             . $escape($product['name']) . ' (#' . (int)$product['product_id'] . ')</option>';
     }
 };
-$finishingCheckboxes = function ($selected = '', $formId = 'laser_new', $productId = 0) use ($data, $escape) {
-    $ids = ProductLaserConversionController::finishingIds($selected);
-    $allowed = $data['productFinishings'][(int)$productId] ?? [];
-    $all = array_column($data['finishings'], null, 'finishing_id');
-    $options = array_values(array_unique(array_merge($allowed, $ids)));
-    echo '<div data-laser-finishings="' . $escape($formId) . '" style="display:flex; gap:8px; flex-wrap:wrap; min-width:180px">';
-    foreach ($options as $id) {
-        $finishing = $all[$id] ?? null;
-        $name = $finishing ? $finishing['name'] . ' / ' . $finishing['category'] : 'Finishing tidak tersedia (#' . $id . ')';
-        if ($finishing && !in_array($id, $allowed, true)) $name .= ' (tidak diizinkan)';
-        echo '<label style="display:flex; align-items:center; gap:4px"><input type="checkbox" name="finishings[]" value="' . (int)$id . '" form="' . $escape($formId) . '"'
-            . (in_array($id, $ids) ? ' checked' : '') . '> ' . $escape($name) . '</label>';
-    }
-    if (!$options) echo '<small>' . ($productId ? 'Tidak ada finishing untuk produk ini.' : 'Pilih produk terlebih dahulu.') . '</small>';
-    echo '</div>';
-};
-?>
-
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+header('Cache-Control: no-store');
+$modalStart = function ($id, $title, $formId) use ($escape) { ?>
+<div class="modal fade laser-conversion-modal" id="<?= $id ?>" tabindex="-1" aria-labelledby="<?= $id ?>Title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <form id="<?= $formId ?>" method="post" action="/action?action=save_laser_conversion" class="modal-content modal-content-custom">
+            <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="<?= $id ?>Title"><?= $escape($title) ?></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+            <div class="modal-body modal-body-custom">
+<?php };
+$modalEnd = function ($label, $danger = false) use ($escape) { ?>
+            </div>
+            <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="<?= $danger ? 'btn btn-danger' : 'btn-primary-custom' ?>"><?= $escape($label) ?></button></div>
+        </form>
+    </div>
+</div>
+<?php }; ?>
 <div class="page-header">
     <h2>Konversi Print Laser</h2>
     <a class="btn-primary-custom" href="/products?store_id=<?= (int)$data['store_id'] ?>">Kembali ke Produk</a>
@@ -64,23 +62,36 @@ $finishingCheckboxes = function ($selected = '', $formId = 'laser_new', $product
 <?php if (!$data['ready']): ?>
     <div class="alert alert-warning">Jalankan SQL <code>product_laser_variants.sql</code> terlebih dahulu.</div>
 <?php elseif ($data['store_id']): ?>
-    <?php if (!$data['materialsReady']): ?><div class="alert alert-warning">Jalankan SQL <code>center/utils/product_laser_materials.sql</code> sebelum menambahkan varian dengan beberapa bahan.</div><?php endif; ?>
-    <div class="filter-card">
-        <h3>Tambah Varian Konversi</h3>
-        <p>Produk diambil dari kategori ANEKA CETAK, sedangkan bahan print dari LASER A3. Contoh: 40 GANCI = 1 pcs print, atau 1 ID CARD = 1 pcs print.</p>
-        <p>Hasil dibulatkan ke atas per item order: 41 ganci = 2 pcs print. Pengaturan berlaku juga untuk laporan nota lama; jumlah, harga, dan stok pada nota tetap sama.</p>
-        <p>Kebutuhan print dibulatkan ke atas per item order. Jika 25 produk = 2 print, maka 12 produk = 1 print, 25 produk = 2 print, dan 26 produk = 3 print.</p>
-        <p>Ukuran boleh kosong atau berupa label, misalnya 44 mm atau A4. Harga final per pcs sudah mencakup semua finishing yang dicentang.</p>
-        <p>Satu produk boleh memakai beberapa bahan, misalnya KARTU NAMA dengan AP260, LINEN, atau CONCORD. Tambahkan baris untuk setiap kombinasi bahan, ukuran, dan finishing.</p>
-        <?php if (!$data['laserProducts']): ?><div class="alert alert-warning">Belum ada bahan print satuan di kategori LASER A3 pada toko ini.</div><?php endif; ?>
-        <?php if (!$data['products']): ?><div class="alert alert-warning">Belum ada produk satuan di ANEKA CETAK. Tambahkan kategori ANEKA CETAK di halaman Produk, lalu masukkan atau pindahkan produk yang akan dikonversi ke kategori tersebut.</div><?php endif; ?>
-        <form id="laser_new" method="post" action="/action?action=save_laser_conversion" class="filter-form">
+    <?php if (!$data['materialsReady']): ?><div class="alert alert-warning">Jalankan SQL <code>center/utils/product_laser_materials.sql</code> sebelum menambahkan kombinasi dengan beberapa bahan.</div><?php endif; ?>
+    <div class="mb-3"><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#laserConversionModal" data-laser-new>Tambah Konversi</button></div>
+    <div class="table-container"><div class="table-scroll"><table class="table-modern">
+        <thead><tr><th>Produk</th><th>Ukuran</th><th>Finishing</th><th>Harga Final / pcs</th><th>Konversi</th><th>Bahan Print</th><th>Aksi</th></tr></thead>
+        <tbody>
+        <?php foreach ($data['rules'] as $rule): ?>
+            <tr>
+                <td><?= $escape($rule['product_name'] ?? 'Produk tidak tersedia (#' . (int)$rule['product_id'] . ')') ?><?php if (!$rule['valid']): ?><br><small class="text-danger">Periksa produk, bahan print, dan finishing yang diizinkan.</small><?php endif; ?></td>
+                <td><?= $escape($rule['size'] ?: 'Tanpa ukuran') ?></td>
+                <td><?= $escape($rule['finishing_names'] ?: 'Tanpa finishing') ?></td>
+                <td><?= format_rupiah($rule['price'] ?? $rule['product_price']) ?></td>
+                <td><?= (int)$rule['product_quantity'] ?> produk = <?= (int)$rule['print_quantity'] ?> print</td>
+                <td><?= $escape($rule['laser_name'] ?? 'Bahan tidak tersedia (#' . (int)$rule['laser_product_id'] . ')') ?></td>
+                <td><div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#laserConversionModal" data-laser-id="<?= (int)$rule['id'] ?>">Ubah</button>
+                    <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#deleteLaserModal" data-laser-delete="<?= (int)$rule['id'] ?>">Hapus</button>
+                </div></td>
+            </tr>
+        <?php endforeach; ?>
+        <?php if (!$data['rules']): ?><tr><td colspan="7" class="text-center">Belum ada konversi untuk toko ini.</td></tr><?php endif; ?>
+        </tbody>
+    </table></div></div>
+    <?php $modalStart('laserConversionModal', 'Tambah Konversi', 'laser_new'); ?>
+    <div class="filter-form">
             <input type="hidden" name="csrf_token" value="<?= $escape($_SESSION['laser_conversion_csrf']) ?>">
             <input type="hidden" name="store_id" value="<?= (int)$data['store_id'] ?>">
-            <input type="hidden" name="command" value="save">
+            <input type="hidden" name="command" value="save"><input type="hidden" name="id" value="0">
             <div class="form-group" style="flex:1; min-width:240px">
                 <label for="conversion_product">Produk ANEKA CETAK</label>
-                <select id="conversion_product" name="product_id" class="form-control select2" required>
+                <select id="conversion_product" name="product_id" class="form-control" required>
                     <option value="">Pilih produk ANEKA CETAK</option>
                     <?php foreach ($data['products'] as $product): ?>
                         <option value="<?= (int)$product['product_id'] ?>" data-price="<?= $escape($product['price']) ?>"><?= $escape($product['category']) ?> / <?= $escape($product['name']) ?> (#<?= (int)$product['product_id'] ?>)</option>
@@ -91,7 +102,7 @@ $finishingCheckboxes = function ($selected = '', $formId = 'laser_new', $product
                 <label for="conversion_size">Ukuran (opsional)</label>
                 <input id="conversion_size" type="text" name="size" class="form-control" maxlength="64" placeholder="Contoh: 44 mm / A4">
             </div>
-            <div class="form-group"><label>Finishing (boleh lebih dari satu)</label><?php $finishingCheckboxes(); ?></div>
+            <div class="form-group" style="flex-basis:100%"><label>Finishing (boleh lebih dari satu)</label><div id="laserFinishings" class="d-flex flex-wrap gap-3"></div></div>
             <div class="form-group">
                 <label for="conversion_price">Harga final / pcs (Rp)</label>
                 <input id="conversion_price" type="number" name="price" class="form-control" min="0.01" max="9999999999999.99" step="0.01" required>
@@ -102,87 +113,90 @@ $finishingCheckboxes = function ($selected = '', $formId = 'laser_new', $product
             </div>
             <div class="form-group">
                 <label for="conversion_laser">Bahan print laser</label>
-                <select id="conversion_laser" name="laser_product_id" class="form-control select2" required><?php $laserOptions(); ?></select>
+                <select id="conversion_laser" name="laser_product_id" class="form-control" required><?php $laserOptions(); ?></select>
             </div>
             <div class="form-group">
                 <label for="conversion_print_quantity">Jumlah print (pcs)</label>
                 <input id="conversion_print_quantity" type="number" name="print_quantity" class="form-control" min="1" max="1000000" step="1" value="1" required>
             </div>
-            <button type="submit" class="btn-primary-custom">Simpan Konversi</button>
-        </form>
-        <small>Satu produk boleh memiliki beberapa varian ukuran dan finishing. Ubah varian yang sudah ada melalui tabel di bawah.</small>
+
     </div>
-    <div class="table-container"><div class="table-scroll">
-        <table class="table-modern">
-            <thead><tr><th>Kategori / Produk</th><th>Ukuran (opsional)</th><th>Finishing</th><th>Harga Final / pcs (Rp)</th><th>Jumlah Produk</th><th>Bahan Print Laser</th><th>Jumlah Print (pcs)</th><th>Aksi</th></tr></thead>
-            <tbody>
-            <?php if (!$data['rules']): ?><tr><td colspan="8">Belum ada konversi untuk toko ini.</td></tr><?php endif; ?>
-            <?php foreach ($data['rules'] as $rule): $formId = 'laser_rule_' . (int)$rule['id']; ?>
-                <tr>
-                    <td>
-                        <select form="<?= $formId ?>" name="product_id" class="form-control" aria-label="Produk ANEKA CETAK" required style="min-width:220px">
-                            <option value="">Pilih produk ANEKA CETAK</option>
-                            <?php if (!in_array((int)$rule['product_id'], array_column($data['products'], 'product_id'))): ?>
-                                <option value="<?= (int)$rule['product_id'] ?>" selected><?= $escape($rule['product_name'] ?? 'Produk tidak tersedia') ?> (#<?= (int)$rule['product_id'] ?>) — perlu diganti</option>
-                            <?php endif; ?>
-                            <?php foreach ($data['products'] as $product): ?>
-                                <option value="<?= (int)$product['product_id'] ?>" <?= (int)$rule['product_id'] === (int)$product['product_id'] ? 'selected' : '' ?>><?= $escape($product['name']) ?> (#<?= (int)$product['product_id'] ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?php if (!$rule['valid']): ?><br><small class="text-danger">Konversi belum berlaku. Periksa produk ANEKA CETAK, bahan LASER A3, dan finishing yang diizinkan untuk produk.</small><?php endif; ?>
-                    </td>
-                    <td><input form="<?= $formId ?>" name="size" type="text" maxlength="64" class="form-control" value="<?= $escape($rule['size']) ?>" placeholder="Tanpa ukuran" aria-label="Ukuran varian"></td>
-                    <td><?php $finishingCheckboxes($rule['finishing_ids'], $formId, $rule['product_id']); ?></td>
-                    <td><input form="<?= $formId ?>" name="price" type="number" min="0.01" max="9999999999999.99" step="0.01" class="form-control" value="<?= $escape($rule['price'] ?? $rule['product_price']) ?>" aria-label="Harga final varian" required></td>
-                    <td><input form="<?= $formId ?>" name="product_quantity" type="number" min="1" max="1000000" step="1" class="form-control" value="<?= (int)$rule['product_quantity'] ?>" aria-label="Jumlah produk" required></td>
-                    <td><select form="<?= $formId ?>" name="laser_product_id" class="form-control" aria-label="Bahan print laser" required><?php $laserOptions($rule['laser_product_id']); ?></select></td>
-                    <td><input form="<?= $formId ?>" name="print_quantity" type="number" min="1" max="1000000" step="1" class="form-control" value="<?= (int)$rule['print_quantity'] ?>" aria-label="Jumlah print" required></td>
-                    <td>
-                        <form id="<?= $formId ?>" method="post" action="/action?action=save_laser_conversion" style="display:flex; gap:8px; flex-wrap:wrap">
-                            <input type="hidden" name="csrf_token" value="<?= $escape($_SESSION['laser_conversion_csrf']) ?>">
-                            <input type="hidden" name="store_id" value="<?= (int)$data['store_id'] ?>">
-                            <input type="hidden" name="id" value="<?= (int)$rule['id'] ?>">
-                            <button type="submit" name="command" value="save" class="btn-primary-custom">Simpan</button>
-                            <button type="submit" name="command" value="delete" formnovalidate class="btn btn-danger" onclick="return confirm('Hapus konversi produk ini?')">Hapus</button>
-                        </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div></div>
+        <p id="laserPreview" class="small mt-3" aria-live="polite"></p>
+        <details class="small mt-3"><summary>Cara perhitungan</summary>
+            <p class="mt-2">Produk berasal dari ANEKA CETAK, bahan print dari LASER A3. Ukuran boleh kosong atau berupa label. Harga final per pcs mencakup finishing yang dicentang.</p>
+            <p>Kebutuhan print dibulatkan ke atas per item order. Jika 25 produk = 2 print, maka 12 produk = 1 print dan 26 produk = 3 print.</p>
+            <p>Satu produk boleh memiliki beberapa kombinasi bahan, ukuran, dan finishing. Pengaturan juga berlaku pada laporan nota lama; jumlah, harga, dan stok pada nota tetap sama.</p>
+        </details>
+    <?php $modalEnd('Simpan Konversi'); ?>
+    <?php $modalStart('deleteLaserModal', 'Hapus Konversi', 'deleteLaserForm'); ?>
+        <input type="hidden" name="csrf_token" value="<?= $escape($_SESSION['laser_conversion_csrf']) ?>">
+        <input type="hidden" name="store_id" value="<?= (int)$data['store_id'] ?>">
+        <input type="hidden" name="command" value="delete"><input type="hidden" name="id" value="0">
+        <p>Hapus konversi <strong id="deleteLaserName"></strong>?</p>
+        <p class="small">Perhitungan bawaan produk berlaku kembali jika tersedia.</p>
+    <?php $modalEnd('Hapus Konversi', true); ?>
     <script>
     (() => {
-        const allowed = <?= json_encode($data['productFinishings'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-        const finishings = <?= json_encode(array_column($data['finishings'], null, 'finishing_id'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-        const productChanged = function () {
-            const formId = this.form?.id;
-            const container = document.querySelector('[data-laser-finishings="' + formId + '"]');
-            if (!container) return;
-            const selected = new Set(Array.from(container.querySelectorAll('input:checked'), input => Number(input.value)));
+        const rules = <?= json_encode(array_column($data['rules'], null, 'id'), $jsonFlags) ?>;
+        const allowed = <?= json_encode($data['productFinishings'], $jsonFlags) ?>;
+        const finishings = <?= json_encode(array_column($data['finishings'], null, 'finishing_id'), $jsonFlags) ?>;
+        const modal = document.getElementById('laserConversionModal'), form = document.getElementById('laser_new');
+        const product = document.getElementById('conversion_product'), laser = document.getElementById('conversion_laser');
+        const container = document.getElementById('laserFinishings'), save = form.querySelector('[type="submit"]');
+        const deleteModal = document.getElementById('deleteLaserModal'), deleteForm = document.getElementById('deleteLaserForm');
+        document.querySelectorAll('.laser-conversion-modal').forEach(element => document.body.append(element));
+        const ids = value => String(value || '').split(',').map(Number).filter(id => id > 0);
+        function renderFinishings(selected = [], includeSaved = false) {
+            const permitted = (allowed[product.value] || []).map(Number);
+            const choices = [...new Set([...permitted, ...(includeSaved ? selected : [])])];
             container.replaceChildren();
-            for (const id of allowed[this.value] || []) {
-                const finishing = finishings[id];
-                if (!finishing) continue;
-                const label = document.createElement('label');
-                Object.assign(label.style, { display: 'flex', alignItems: 'center', gap: '4px' });
-                const input = document.createElement('input');
-                input.type = 'checkbox'; input.name = 'finishings[]'; input.value = id;
-                input.setAttribute('form', formId);
-                input.checked = selected.has(Number(id));
-                label.append(input, document.createTextNode(' ' + finishing.name + ' / ' + (finishing.category || '')));
+            choices.forEach(id => {
+                const finishing = finishings[id], label = document.createElement('label'), input = document.createElement('input');
+                label.className = 'd-flex align-items-center gap-2';
+                input.type = 'checkbox'; input.name = 'finishings[]'; input.value = id; input.checked = selected.includes(id);
+                const name = finishing ? finishing.name + (finishing.category ? ' / ' + finishing.category : '') : 'Finishing tidak tersedia (#' + id + ')';
+                label.append(input, document.createTextNode(name + (finishing && !permitted.includes(id) ? ' (tidak diizinkan)' : '')));
                 container.append(label);
-            }
-            if (!container.childElementCount) {
-                const message = document.createElement('small');
-                message.textContent = this.value ? 'Tidak ada finishing untuk produk ini.' : 'Pilih produk terlebih dahulu.';
-                container.append(message);
-            }
-            if (this.id === 'conversion_product') document.getElementById('conversion_price').value = this.selectedOptions[0]?.dataset.price || '';
-        };
-        const selector = '#laser_new select[name="product_id"], select[form^="laser_rule_"][name="product_id"]';
-        if (window.jQuery) window.jQuery(document).on('change', selector, productChanged);
-        else document.addEventListener('change', event => { if (event.target.matches(selector)) productChanged.call(event.target); });
+            });
+            if (!choices.length) container.textContent = product.value ? 'Tidak ada finishing untuk produk ini.' : 'Pilih produk terlebih dahulu.';
+        }
+        function preview() {
+            const quantity = form.elements.product_quantity, print = form.elements.print_quantity;
+            document.getElementById('laserPreview').textContent = quantity.checkValidity() && print.checkValidity()
+                ? 'Setiap ' + quantity.value + ' produk membutuhkan ' + print.value + ' print, dibulatkan ke atas per item order.' : '';
+        }
+        modal.addEventListener('show.bs.modal', event => {
+            const trigger = event.relatedTarget, adding = trigger?.hasAttribute('data-laser-new'), rule = rules[trigger?.dataset.laserId];
+            if (!adding && !rule) { event.preventDefault(); return; }
+            form.reset(); delete form.dataset.busy; save.disabled = false;
+            form.querySelector('details').open = false;
+            document.getElementById('laserConversionModalTitle').textContent = adding ? 'Tambah Konversi' : 'Ubah Konversi';
+            form.elements.id.value = rule?.id || 0;
+            product.value = rule ? String(rule.product_id) : ''; laser.value = rule ? String(rule.laser_product_id) : '';
+            if (!product.value) product.value = ''; if (!laser.value) laser.value = '';
+            form.elements.size.value = rule?.size || '';
+            form.elements.price.value = rule ? (rule.price ?? rule.product_price ?? '') : '';
+            form.elements.product_quantity.value = rule?.product_quantity ?? 40;
+            form.elements.print_quantity.value = rule?.print_quantity ?? 1;
+            renderFinishings(ids(rule?.finishing_ids), true); preview();
+        });
+        product.addEventListener('change', () => {
+            const selected = [...container.querySelectorAll('input:checked')].map(input => Number(input.value));
+            renderFinishings(selected);
+            if (Number(form.elements.id.value) === 0) form.elements.price.value = product.selectedOptions[0]?.dataset.price || '';
+        });
+        form.elements.product_quantity.addEventListener('input', preview); form.elements.print_quantity.addEventListener('input', preview);
+        deleteModal.addEventListener('show.bs.modal', event => {
+            const rule = rules[event.relatedTarget?.dataset.laserDelete];
+            if (!rule) { event.preventDefault(); return; }
+            deleteForm.reset(); delete deleteForm.dataset.busy; deleteForm.querySelector('[type="submit"]').disabled = false;
+            deleteForm.elements.id.value = rule.id;
+            document.getElementById('deleteLaserName').textContent = (rule.product_name || 'Produk #' + rule.product_id) + ' / ' + (rule.laser_name || 'Bahan #' + rule.laser_product_id) + (rule.size ? ' / ' + rule.size : '');
+        });
+        [form, deleteForm].forEach(element => element.addEventListener('submit', event => {
+            if (element.dataset.busy || !element.reportValidity()) { event.preventDefault(); return; }
+            element.dataset.busy = '1'; element.querySelector('[type="submit"]').disabled = true;
+        }));
     })();
     </script>
 <?php endif; ?>
