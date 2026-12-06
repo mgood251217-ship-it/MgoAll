@@ -31,7 +31,8 @@ class PriceTierController {
         $category = (int)($_GET['category_id'] ?? 0);
         $variantId = (int)($_GET['product_variant_id'] ?? 0); $variants = []; $variant = null; $variantMissing = false;
         $variantReady = $this->tiers->hasVariantTiers();
-        $ready = $this->tiers->isAvailable(); $categories = $products = $groups = $rules = []; $product = null;
+        $ready = $this->tiers->isAvailable(); $categories = $products = $groups = $rules = [];
+        $variantsByProduct = $promotions = []; $product = null;
         if ($store) {
             $stmt = $this->db->prepare('SELECT category_id, name FROM categories WHERE store_id = ? ORDER BY name, category_id');
             $stmt->bind_param('i', $store); $stmt->execute();
@@ -43,10 +44,21 @@ class PriceTierController {
             foreach ($allProducts as $p) if ((int)$p['product_id'] === $selected) $product = $p;
             if (!array_key_exists('category_id', $_GET) && $product) $category = (int)$product['category_id'];
             if (!in_array($category, array_column($categories, 'category_id'))) $category = 0;
-            $products = array_values(array_filter($allProducts, function ($p) use ($category) { return (int)$p['category_id'] === $category; }));
-            if (!$product || (int)$product['category_id'] !== $category) { $selected = 0; $product = null; }
+            $products = $allProducts;
+            if (!$product || ($category && (int)$product['category_id'] !== $category)) { $selected = 0; $product = null; }
             if ($ready) {
-                $variants = (new ProductVariantController($this->db))->getByProduct($store, $selected);
+                $productIds = array_column($products, 'product_id');
+                $variantModel = new ProductVariant($this->db);
+                if ($productIds && $variantModel->isAvailable()) {
+                    foreach ($variantModel->getByProducts($store, $productIds) as $row) {
+                        $variantsByProduct[$row['product_id']][] = [
+                            'id' => (int)$row['id'], 'price' => $row['price'],
+                            'label' => implode(' / ', array_values(json_decode($row['options_json'], true, 512, JSON_THROW_ON_ERROR))),
+                        ];
+                    }
+                }
+                $promotions = array_column((new ProductPromotion($this->db))->rulesForProducts($store, $productIds), null, 'product_id');
+                $variants = $variantsByProduct[$selected] ?? [];
                 if ($variants && (!isset($_GET['product_variant_id']) || $_GET['product_variant_id'] === '')) $variantId = (int)$variants[0]['id'];
                 foreach ($variants as $v) if ((int)$v['id'] === $variantId) $variant = $v;
                 $variantMissing = $variantId > 0 && !$variant;
@@ -54,8 +66,8 @@ class PriceTierController {
                 $stmt = $this->db->prepare("SELECT r.*, 0 AS product_variant_id, p.name AS product_name, p.unit_type, p.category_id, c.name AS category
                     FROM product_price_tiers r LEFT JOIN products p ON p.product_id = r.product_id AND p.store_id = r.store_id
                     LEFT JOIN categories c ON c.category_id = p.category_id AND c.store_id = p.store_id
-                    WHERE r.store_id = ? AND (? = 0 OR p.category_id = ?) ORDER BY c.name, p.name, r.product_id, r.quantity_above");
-                $stmt->bind_param('iii', $store, $category, $category); $stmt->execute();
+                    WHERE r.store_id = ? ORDER BY c.name, p.name, r.product_id, r.quantity_above");
+                $stmt->bind_param('i', $store); $stmt->execute();
                 foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) $groups[$r['product_id'] . ':0'][] = $r;
                 $stmt->close();
                 if ($variantReady) {
@@ -63,8 +75,8 @@ class PriceTierController {
                         FROM product_variant_price_tiers r LEFT JOIN products p ON p.product_id = r.product_id AND p.store_id = r.store_id
                         LEFT JOIN categories c ON c.category_id = p.category_id AND c.store_id = p.store_id
                         LEFT JOIN product_variants v ON v.id = r.product_variant_id AND v.product_id = r.product_id AND v.store_id = r.store_id
-                        WHERE r.store_id = ? AND (? = 0 OR p.category_id = ?) ORDER BY c.name, p.name, r.product_id, r.product_variant_id, r.quantity_above');
-                    $stmt->bind_param('iii', $store, $category, $category); $stmt->execute();
+                        WHERE r.store_id = ? ORDER BY c.name, p.name, r.product_id, r.product_variant_id, r.quantity_above');
+                    $stmt->bind_param('i', $store); $stmt->execute();
                     foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
                         $r['variant_label'] = $r['options_json'] ? implode(' / ', array_values(json_decode($r['options_json'], true, 512, JSON_THROW_ON_ERROR))) : 'Varian #' . $r['product_variant_id'] . ' tidak tersedia';
                         $groups[$r['product_id'] . ':' . $r['product_variant_id']][] = $r;
@@ -73,7 +85,7 @@ class PriceTierController {
                 }
             }
         }
-        return compact('stores', 'store', 'category', 'categories', 'selected', 'ready', 'products', 'product', 'rules', 'groups', 'variantReady', 'variantId', 'variants', 'variant', 'variantMissing');
+        return compact('stores', 'store', 'category', 'categories', 'selected', 'ready', 'products', 'product', 'rules', 'groups', 'variantReady', 'variantId', 'variants', 'variant', 'variantMissing', 'variantsByProduct', 'promotions');
     }
 
     public function save() {
