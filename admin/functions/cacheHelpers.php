@@ -27,11 +27,12 @@ function writeMgoCacheFile($filePath, $update) {
     } finally { flock($file, LOCK_UN); fclose($file); }
 }
 
-function updateStoreCache($store_id, $module) {
+function updateStoreCache($store_id, $module, $realtime = true) {
     $modules = array_unique((array)$module);
     if (!$modules) return;
     $filePath = $_ENV['BASE_PATH_UPLOAD'] . '/temp/dataset/store_' . $store_id . '.json';
-    writeMgoCacheFile($filePath, function ($data) use ($modules) {
+    $notificationVersion = null;
+    writeMgoCacheFile($filePath, function ($data) use ($modules, &$notificationVersion) {
         // Satu versi baru selalu lebih tinggi dari seluruh penanda sebelumnya.
         // Ini menjaga pembaca lama yang membandingkan beberapa modul memakai MAX.
         $version = time();
@@ -39,8 +40,13 @@ function updateStoreCache($store_id, $module) {
             if (str_ends_with($key, '_updated_at') && is_numeric($value)) $version = max($version, (int)$value + 1);
         }
         foreach ($modules as $name) $data[$name . '_updated_at'] = $version;
+        $notificationVersion = $data['notifications_updated_at'] ?? 0;
         return $data;
     });
+    if ($realtime && in_array('notifications', $modules, true)) {
+        require_once __DIR__ . '/AblyNotifications.php';
+        AblyNotifications::changed($store_id, $notificationVersion);
+    }
 }
 
 function updateOrderTrigger($store_id, $order_id) {

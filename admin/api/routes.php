@@ -17,6 +17,7 @@ $router->add('update_user', UserController::class, 'update', ['auth']);
 $router->add('get_initial', UserController::class, 'getInitial', ['auth']);
 
 // Notifications
+$router->add('notification_realtime', NotificationController::class, 'realtime', ['auth']);
 $router->add('notifications', NotificationController::class, 'index', ['auth']);
 $router->add('read_notification', NotificationController::class, 'read', ['auth']);
 

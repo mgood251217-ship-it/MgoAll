@@ -7,6 +7,14 @@ class NotificationController {
 
     public function __construct($db) { $this->model = new Notification($db); }
 
+    public function realtime() {
+        global $store_id, $user_id;
+        $expected = filter_var($_GET['expected_store_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$expected || $expected !== (int)$store_id) { http_response_code(403); send_json_response(false, 'Sesi toko berubah. Muat ulang notifikasi.'); }
+        require_once __DIR__ . '/../functions/AblyNotifications.php';
+        return AblyNotifications::credentials($store_id, $user_id);
+    }
+
     // Dipanggil dalam transaksi perubahan tujuan maklun yang sudah mengunci item.
     public function maklunReceived($source, $destination, $order, $item, $previous) {
         if (!$destination || $destination === $source || $destination === $previous || !$this->model->isAvailable()) return false;
