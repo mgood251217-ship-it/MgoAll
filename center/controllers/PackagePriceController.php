@@ -43,7 +43,7 @@ class PackagePriceController {
         $products = $rules = $finishings = [];
         $ready = $this->prices->hasCurrentSchema();
         if ($store_id) {
-            $stmt = $this->koneksi->prepare("SELECT p.product_id, p.name, p.price, p.unit_type, c.name AS category
+            $stmt = $this->koneksi->prepare("SELECT p.product_id, p.category_id, p.name, p.price, p.unit_type, c.name AS category
                 FROM products p JOIN categories c ON c.category_id = p.category_id AND c.store_id = ?
                 WHERE p.store_id = ? AND (
                     (c.name IN ('INDOOR', 'OUTDOOR') AND p.unit_type IN ('M', 'M2'))

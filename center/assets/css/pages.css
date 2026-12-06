@@ -850,9 +850,24 @@ a {
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
 }
-.global-product-modal .btn-close, .global-finishing-modal .btn-close, .price-tier-modal .btn-close, .promotion-modal .btn-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; color: var(--color-text); font-size: 24px; line-height: 1; opacity: .75; }
+.global-product-modal .btn-close, .global-finishing-modal .btn-close, .price-tier-modal .btn-close, .promotion-modal .btn-close, .package-price-modal .btn-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; color: var(--color-text); font-size: 24px; line-height: 1; opacity: .75; }
 .price-tier-modal .table-modern { min-width: 0; table-layout: fixed; }
-.price-tier-modal [hidden], .promotion-modal [hidden] { display: none !important; }
+.price-tier-modal [hidden], .promotion-modal [hidden], .package-price-modal [hidden] { display: none !important; }
+.package-price-modal .bundle-editor-table { table-layout: fixed; min-width: 1000px; }
+.bundle-editor-table th:first-child { width: 25%; }
+.bundle-editor-table th:nth-child(2) { width: 18%; }
+.bundle-editor-table th:nth-child(3) { width: 22%; }
+.bundle-editor-table th:nth-child(4) { width: 15%; }
+.bundle-editor-table th:nth-child(5) { width: 12%; }
+.bundle-editor-table .form-control { min-width: 0; padding: 8px; }
+@media (max-width: 767px) {
+  .package-price-modal .bundle-editor-table { min-width: 0; }
+  .bundle-editor-table thead { display: none; }
+  .bundle-editor-table tbody, .bundle-editor-table tr, .bundle-editor-table td { display: block; width: 100%; }
+  .bundle-editor-table tr { margin-bottom: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+  .bundle-editor-table td { border: 0; padding: 8px 12px; }
+  .bundle-editor-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--color-text-soft); font-size: .875rem; }
+}
 .price-tier-modal .table-modern th:nth-child(-n+2) { width: 40%; }
 .price-tier-modal .table-modern .form-control { min-width: 0; }
 @media (max-width: 576px) {
