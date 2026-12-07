@@ -45,36 +45,6 @@ switch ($action) {
         require_once __DIR__ . '/../controllers/GlobalProductController.php';
         (new GlobalProductController($koneksi))->save();
         break;
-    case 'add_store':
-    case 'edit_store':
-    case 'copy_store_catalog':
-    case 'set_session':
-        require_once __DIR__ . '/../controllers/StoreController.php';
-        $storeController = new StoreController($koneksi);
-        if ($action === 'add_store') $storeController->addStore();
-        if ($action === 'edit_store') $storeController->editStore();
-        if ($action === 'copy_store_catalog') $storeController->copyCatalog();
-        if ($action === 'set_session') $storeController->setSession();
-        break;
-
-    case 'add_user':
-    case 'edit_user':
-    case 'delete_user':
-    case 'restore_user':
-    case 'change_user_store':
-    case 'migrate_user':
-    case 'set_user_session':
-        require_once __DIR__ . '/../controllers/UserController.php';
-        $userController = new UserController($koneksi);
-        if ($action === 'add_user') $userController->addUser();
-        if ($action === 'edit_user') $userController->editUser();
-        if ($action === 'delete_user') $userController->deleteUser();
-        if ($action === 'restore_user') $userController->restoreUser();
-        if ($action === 'change_user_store') $userController->changeStore();
-        if ($action === 'migrate_user') $userController->migrateUser();
-        if ($action === 'set_user_session') $userController->setSession();
-        break;
-
     case 'add_product':
     case 'add_category':
     case 'delete_category':
@@ -161,54 +131,6 @@ switch ($action) {
         $packagePriceController = new PackagePriceController($koneksi);
         if ($action === 'save_package_price') $packagePriceController->save();
         if ($action === 'get_product_finishing_prices') $packagePriceController->getRules();
-        break;
-
-    case 'delete_order':
-    case 'clear_order_items':
-    case 'get_order_items':
-    case 'maklun':
-    case 'price':
-    case 'create_item':
-    case 'update_item':
-    case 'delete_item':
-    case 'delete_order_discount':
-    case 'get_note':
-    case 'save_note':
-        require_once __DIR__ . '/../controllers/OrderController.php';
-        $orderController = new OrderController($koneksi);
-        if ($action === 'delete_order') $orderController->deleteOrder();
-        if ($action === 'clear_order_items') $orderController->clearOrderItems();
-        if ($action === 'get_order_items') $orderController->orderDetail();
-        if ($action === 'maklun') $orderController->updateMaklun();
-        if ($action === 'price') $orderController->fullPrice();
-        if ($action === 'create_item') $orderController->createItem();
-        if ($action === 'update_item') $orderController->updateItem();
-        if ($action === 'delete_item') $orderController->deleteItem();
-        if ($action === 'delete_order_discount') $orderController->deleteDiscount();
-        if ($action === 'get_note') $orderController->getNoteOrder();
-        if ($action === 'save_note') $orderController->createNote();
-        break;
-
-    case 'add_payment':
-    case 'edit_payment':
-    case 'delete_payment':
-        require_once __DIR__ . '/../controllers/PaymentController.php';
-        $paymentController = new PaymentController($koneksi);
-        if ($action === 'add_payment') $paymentController->create();
-        if ($action === 'edit_payment') $paymentController->update();
-        if ($action === 'delete_payment') $paymentController->delete();
-        break;
-        
-    case 'edit_expenditure':
-    case 'delete_expenditure':
-    case 'edit_income':
-    case 'delete_income':
-        require_once __DIR__ . '/../controllers/FinanceController.php';
-        $financeController = new FinanceController($koneksi);
-        if ($action === 'edit_expenditure') $financeController->updateExpenditure();
-        if ($action === 'delete_expenditure') $financeController->deleteExpenditure();
-        if ($action === 'edit_income') $financeController->updateIncome();
-        if ($action === 'delete_income') $financeController->deleteIncome();
         break;
 
     case 'save_branch_check':

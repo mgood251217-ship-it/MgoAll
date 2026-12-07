@@ -8,14 +8,15 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/OrderController.php';
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
-$controller = new OrderController($koneksi);
+$controller = new OrderController();
 $data = $controller->getIndexData($access);
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript((int)($data['current_store_id'] ?? 0));
 ?>
 
 
@@ -234,7 +235,7 @@ function deleteOrder(orderId) {
         }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=delete_order', {
+            centerFetch('/action?action=delete_order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ 
@@ -279,7 +280,7 @@ function clearOrderItems(orderId) {
         customClass: { popup: 'rounded-4' }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=clear_order_items', {
+            centerFetch('/action?action=clear_order_items', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ order_id: orderId })

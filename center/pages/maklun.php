@@ -20,6 +20,8 @@ $dates = function ($value) use ($escape) { return $value ? $escape(date('d M Y, 
 $statuses = ['BELUM' => 'Belum diproses', 'DIPROSES' => 'Diproses', 'SELESAI' => 'Selesai'];
 $allowedStores = array_map('intval', array_column($data['stores'], 'store_id'));
 $incoming = $data['tab'] === 'masuk';
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript((int)$data['store']);
 ?>
 <div class="page-header"><h2>Kelola Maklun</h2></div>
 <div class="filter-card">
@@ -88,7 +90,7 @@ document.getElementById('maklunTable').addEventListener('click', async event => 
         preConfirm: async target => {
             try {
                 const body = new URLSearchParams({ store_id: target, order_id: row.dataset.orderId, order_item_id: row.dataset.itemId, csrf: <?= json_encode($_SESSION['order_maklun_csrf']) ?> });
-                const response = await fetch(<?= json_encode($base . '/action?action=maklun') ?>, { method: 'POST', body });
+                const response = await centerFetch(<?= json_encode($base . '/action?action=maklun') ?>, { method: 'POST', body });
                 const data = await response.json();
                 if (!response.ok || !data.success) throw new Error(data.message || 'Maklun gagal disimpan.');
                 return data;

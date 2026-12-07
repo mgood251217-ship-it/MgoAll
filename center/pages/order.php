@@ -8,12 +8,8 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../functions/helpers.php';
-require_once __DIR__ . '/../controllers/ProductController.php';
 require_once __DIR__ . '/../controllers/OrderController.php';
-require_once __DIR__ . '/../controllers/StoreController.php';
-require_once __DIR__ . '/../controllers/PaymentController.php';
 
 $encrypted_id = isset($_GET['id']) ? $_GET['id'] : '';
 $encrypted_store = isset($_GET['store_id']) ? $_GET['store_id'] : '';
@@ -26,26 +22,17 @@ if ($order_id === 0) {
     exit;
 }
 
-$orderController = new OrderController($koneksi);
-$productController = new ProductController($koneksi);
-$storeController = new StoreController($koneksi);
-$paymentController = new PaymentController($koneksi);
-
-$order = $orderController->getOrderById($order_id);
-
-if (!$order) {
-    die("Data Order tidak ditemukan.");
-}
-
-$store_id = $order['store_id'];
+$overview = (new OrderController())->overview($store_id, $order_id);
+$order = $overview['order'];
+$store_id = (int)$order['store_id'];
 $_SESSION['order_discount_csrf'] = $_SESSION['order_discount_csrf'] ?? bin2hex(random_bytes(32));
 $_SESSION['order_maklun_csrf'] = $_SESSION['order_maklun_csrf'] ?? bin2hex(random_bytes(32));
-$maklunStores = $storeController->getStores('ALL');
-$categories = $productController->getCategoryByStoreId($store_id);
+$maklunStores = $overview['maklunStores'];
+$categories = $overview['categories'];
 
 if (isset($_GET['ajax_payment'])) {
-    $payments = $paymentController->getPaymentByOrderId($order_id);
-    $totalPaid = $paymentController->getPaidByOrderId($order_id);
+    $payments = $overview['payments'];
+    $totalPaid = $overview['totalPaid'];
     $totalOrder = $order['total'] ?? 0;
     $sisaTagihan = max(0, $totalOrder - $totalPaid);
     
@@ -58,6 +45,8 @@ if (isset($_GET['ajax_payment'])) {
     ]);
     exit;
 }
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript($store_id);
 ?>
 
 
@@ -365,7 +354,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (String(savedVariantProductId) !== String(product)) { savedProductVariant = null; savedVariantProductId = ''; }
         variantLoading = true;
         try {
-            const response = await fetch(`/action?action=get_product_variants&store_id=${store_id}&product_id=${encodeURIComponent(product)}`);
+            const response = await centerFetch(`/action?action=get_product_variants&store_id=${store_id}&product_id=${encodeURIComponent(product)}`);
             const result = await response.json();
             if (request !== variantRequest || elJudul.value !== product) return;
             productVariants = result.success && Array.isArray(result.data) ? result.data : [];
@@ -485,7 +474,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadOrderItems() {
-        fetch(`/action?action=get_order_items&order_id=<?= (int)$order_id ?>`)
+        centerFetch(`/action?action=get_order_items&order_id=<?= (int)$order_id ?>`)
             .then(res => res.json())
             .then(res => {
                 if (!res.data) return;
@@ -593,7 +582,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 payload.append('order_id', <?= (int)$order_id ?>);
                                 payload.append('product_id', discount.product_id);
                                 payload.append('csrf', <?= json_encode($_SESSION['order_discount_csrf']) ?>);
-                                const response = await fetch('/action?action=delete_order_discount', { method: 'POST', body: payload });
+                                const response = await centerFetch('/action?action=delete_order_discount', { method: 'POST', body: payload });
                                 const result = await response.json();
                                 if (!result.success) throw new Error(result.message || 'Gagal menghapus diskon.');
                                 loadOrderItems();
@@ -627,7 +616,7 @@ document.addEventListener('DOMContentLoaded', function () {
         ukuranMap = {};
         const seen = new Set();
 
-        fetch(`/action?action=get_product&category_id=${encodeURIComponent(kategoriId)}`)
+        centerFetch(`/action?action=get_product&category_id=${encodeURIComponent(kategoriId)}`)
             .then(response => response.json())
             .then(data => {
                 if (!data.data) return;
@@ -681,10 +670,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (kategori) {
             Promise.all([
-                fetch(`/action?action=get_finishing&category_id=${encodeURIComponent(kategori)}&store_id=${store_id}&product_id=${encodeURIComponent(productId)}&order_item_id=${encodeURIComponent(itemId)}`).then(response => response.json()),
-                fetch(`/action?action=get_product_finishing_prices&category_id=${encodeURIComponent(kategori)}&store_id=${store_id}`)
+                centerFetch(`/action?action=get_finishing&category_id=${encodeURIComponent(kategori)}&store_id=${store_id}&product_id=${encodeURIComponent(productId)}&order_item_id=${encodeURIComponent(itemId)}`).then(response => response.json()),
+                centerFetch(`/action?action=get_product_finishing_prices&category_id=${encodeURIComponent(kategori)}&store_id=${store_id}`)
                     .then(response => response.json()).catch(() => ({ data: [] })),
-                getKategoriName() === 'ANEKA CETAK' ? fetch(`/action?action=get_product_laser_conversions&category_id=${encodeURIComponent(kategori)}&store_id=${store_id}`)
+                getKategoriName() === 'ANEKA CETAK' ? centerFetch(`/action?action=get_product_laser_conversions&category_id=${encodeURIComponent(kategori)}&store_id=${store_id}`)
                     .then(response => response.json()).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
             ]).then(([data, packages, lasers]) => {
                     if (String(elKategori.value) !== String(kategori) || elJudul.value !== productId) return;
@@ -863,7 +852,7 @@ document.addEventListener('DOMContentLoaded', function () {
         formData.append('diskon', elEnableDiskon?.checked ? (parseFloat(elDiskonInput?.value) || 0) : 0);
         formData.append('store', '<?= $encrypted_store ?>');
 
-        fetch('/action?action=price', {
+        centerFetch('/action?action=price', {
             method: 'POST',
             body: formData
         })
@@ -970,7 +959,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const orderItemId = document.getElementById('addItemForm').getAttribute('data-order-item-id');
             if (orderItemId) formData.append('order_item_id', orderItemId);
 
-            fetch(`/action?action=${orderItemId ? 'update_item' : 'create_item'}`, {
+            centerFetch(`/action?action=${orderItemId ? 'update_item' : 'create_item'}`, {
                 method: 'POST',
                 body: formData
             })
@@ -1018,7 +1007,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             order_id: '<?= (int)$order_id ?>', order_item_id: row.dataset.orderItemId,
                             store_id: target, csrf: <?= json_encode($_SESSION['order_maklun_csrf']) ?>
                         });
-                        const response = await fetch('/action?action=maklun', { method: 'POST', body: payload });
+                        const response = await centerFetch('/action?action=maklun', { method: 'POST', body: payload });
                         const data = await response.json();
                         if (!response.ok || !data.success) throw new Error(data.message || 'Maklun gagal disimpan.');
                         return data;
@@ -1039,7 +1028,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!orderItemId) return;
             const store = '<?= $encrypted_store ?>';
 
-            fetch('/action?action=delete_item', {
+            centerFetch('/action?action=delete_item', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: `order_item_id=${encodeURIComponent(orderItemId)}&store=${encodeURIComponent(store)}`
@@ -1130,7 +1119,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function loadNote() {
-        fetch(`/action?action=get_note&order_id=<?= $order_id ?>`)
+        centerFetch(`/action?action=get_note&order_id=<?= $order_id ?>`)
             .then(res => res.json())
             .then(response => {
                 if (response.data && response.data.note) {
@@ -1149,7 +1138,7 @@ document.addEventListener('DOMContentLoaded', function () {
             e.preventDefault();
             const formData = new URLSearchParams(new FormData(this));
             formData.append('store', '<?= $encrypted_store ?>');
-            fetch('/action?action=save_note', {
+            centerFetch('/action?action=save_note', {
                 method: 'POST',
                 body: formData
             })
@@ -1235,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     formData.append('payment_method', res.value.method);
                 }
 
-                fetch('/action?action=add_payment', {
+                centerFetch('/action?action=add_payment', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: formData
@@ -1310,7 +1299,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 formData.append('tanggal', res.value.date);
                 formData.append('keterangan', res.value.ket);
 
-                fetch('/action?action=edit_payment', {
+                centerFetch('/action?action=edit_payment', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: formData
@@ -1361,7 +1350,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 formData.append('store_id', <?= $store_id ?>);
                 formData.append('keterangan_hapus', result.value);
 
-                fetch('/action?action=delete_payment', {
+                centerFetch('/action?action=delete_payment', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: formData
@@ -1388,7 +1377,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadPayments() {
-        fetch(window.location.pathname + window.location.search + '&ajax_payment=1')
+        centerFetch(window.location.pathname + window.location.search + '&ajax_payment=1')
             .then(r => r.json())
             .then(res => {
                 document.getElementById('total-tagihan-text').innerText = 'Rp ' + formatMoneyValue(res.totalOrder);

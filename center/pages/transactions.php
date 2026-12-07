@@ -8,14 +8,15 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/PaymentController.php';
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
-$controller = new PaymentController($koneksi);
+$controller = new PaymentController();
 $data = $controller->getIndexData($access);
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript((int)($data['current_store_id'] ?? 0));
 ?>
 
 
@@ -259,7 +260,7 @@ document.getElementById('formEditPayment').addEventListener('submit', function(e
     e.preventDefault();
     const formData = new URLSearchParams(new FormData(this));
 
-    fetch('/action?action=edit_payment', {
+    centerFetch('/action?action=edit_payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: formData
@@ -303,7 +304,7 @@ function deletePayment(paymentId, orderId, storeId) {
         }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=delete_payment', {
+            centerFetch('/action?action=delete_payment', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ 

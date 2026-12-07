@@ -25,7 +25,7 @@ class CenterApi {
         return $url;
     }
 
-    public static function request($method, $path, array $input = [], $authenticated = true) {
+    public static function request($method, $path, array $input = [], $authenticated = true, array $files = []) {
         $method = strtoupper($method);
         if (!preg_match('~^/[a-zA-Z0-9/_-]+$~D', $path)) {
             throw new LogicException('Path API Center tidak valid.');
@@ -58,9 +58,27 @@ class CenterApi {
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         ];
         if ($method !== 'GET') {
-            $json = json_encode($input, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            $options[CURLOPT_POSTFIELDS] = $json;
-            $options[CURLOPT_HTTPHEADER][] = 'Content-Type: application/json';
+            if ($files) {
+                $fields = [];
+                $flatten = function ($values, $prefix = '') use (&$flatten, &$fields) {
+                    foreach ($values as $key => $value) {
+                        $name = $prefix === '' ? $key : $prefix . '[' . $key . ']';
+                        if (is_array($value)) $flatten($value, $name);
+                        else $fields[$name] = (string)$value;
+                    }
+                };
+                $flatten($input);
+                foreach ($files as $name => $file) {
+                    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+                    if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name']))
+                        throw new CenterApiException('Unggahan gambar tidak valid atau terlalu besar.', 400);
+                    $fields[$name] = new CURLFile($file['tmp_name'], $file['type'], basename($file['name']));
+                }
+                $options[CURLOPT_POSTFIELDS] = $fields;
+            } else {
+                $options[CURLOPT_POSTFIELDS] = json_encode($input, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                $options[CURLOPT_HTTPHEADER][] = 'Content-Type: application/json';
+            }
         }
         $ca = centerEnv('CENTER_API_CA_BUNDLE');
         if ($ca !== '') $options[CURLOPT_CAINFO] = $ca;
@@ -68,7 +86,7 @@ class CenterApi {
         $body = curl_exec($handle);
         $status = (int)curl_getinfo($handle, CURLINFO_HTTP_CODE);
         $failed = $body === false;
-        curl_close($handle);
+        unset($handle);
         if ($failed) throw new CenterApiException('API Center tidak dapat dihubungi. Silakan coba lagi.');
         $result = json_decode($body, true);
         if (!is_array($result) || !isset($result['success']) || !is_bool($result['success']) || !array_key_exists('data', $result)) {

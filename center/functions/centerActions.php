@@ -1,7 +1,8 @@
 <?php
-require_once __DIR__ . '/centerApi.php';
+require_once __DIR__ . '/centerManagement.php';
 
 function handleCenterApiAction($action) {
+    handleCenterManagementAction($action);
     if (in_array($action, ['login', 'logout'], true)) {
         require_once __DIR__ . '/../controllers/AuthController.php';
         $controller = new AuthController();

@@ -8,11 +8,10 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/StoreController.php';
 require_once __DIR__ . '/../controllers/AdministratorAccessController.php';
-$administratorAccess = new AdministratorAccessController($koneksi);
+$administratorAccess = new AdministratorAccessController();
 $canStoreAction = function ($action) use ($administratorAccess) {
     foreach ($administratorAccess->requiredFor($action, []) as $permission) if (!$administratorAccess->can($permission)) return false;
     return true;
@@ -20,12 +19,14 @@ $canStoreAction = function ($action) use ($administratorAccess) {
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
-$controller = new StoreController($koneksi);
+$controller = new StoreController();
 $data = $controller->getIndexData($access);
 $stores = $data['stores'];
 $all_users = $data['all_users'];
 $_SESSION['store_desktop_csrf'] = $_SESSION['store_desktop_csrf'] ?? bin2hex(random_bytes(32));
 $_SESSION['store_copy_csrf'] = $_SESSION['store_copy_csrf'] ?? bin2hex(random_bytes(32));
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript(0);
 ?>
 
 
@@ -107,7 +108,7 @@ $_SESSION['store_copy_csrf'] = $_SESSION['store_copy_csrf'] ?? bin2hex(random_by
 
 <div class="modal fade" id="copyCatalogModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content modal-content-custom" method="post" action="/action?action=copy_store_catalog" id="copyCatalogForm">
+        <form class="modal-content modal-content-custom" method="post" action="/action?action=copy_store_catalog" id="copyCatalogForm"><?= centerManagementFields() ?>
             <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['store_copy_csrf'], ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="target_store_id" id="copy_target_store_id">
             <input type="hidden" name="confirmed" id="copy_confirmed" value="0">
@@ -144,7 +145,7 @@ $_SESSION['store_copy_csrf'] = $_SESSION['store_copy_csrf'] ?? bin2hex(random_by
 <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-content-custom">
-            <form action="/action?action=edit_store" method="POST">
+            <form action="/action?action=edit_store" method="POST"><?= centerManagementFields() ?>
                 <input type="hidden" name="store_id" id="edit_store_id">
                 <div class="modal-header modal-header-custom">
                     <h5 class="modal-title-custom">Edit Cabang</h5>
@@ -194,7 +195,7 @@ $_SESSION['store_copy_csrf'] = $_SESSION['store_copy_csrf'] ?? bin2hex(random_by
 
 <div class="modal fade" id="modalTambahToko" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content modal-content-custom" method="post" action="/action?action=add_store" enctype="multipart/form-data">
+        <form class="modal-content modal-content-custom" method="post" action="/action?action=add_store" enctype="multipart/form-data"><?= centerManagementFields() ?>
             <div class="modal-header modal-header-custom">
                 <h5 class="modal-title-custom">Tambah Toko Baru</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -350,7 +351,7 @@ document.addEventListener('submit', async function(e) {
     if (button.disabled) return;
     button.disabled = true;
     try {
-        const response = await fetch('/action?action=set_session', {
+        const response = await centerFetch('/action?action=set_session', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams(new FormData(form)).toString()

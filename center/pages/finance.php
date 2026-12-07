@@ -8,14 +8,15 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/FinanceController.php';
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
-$controller = new FinanceController($koneksi);
+$controller = new FinanceController();
 $data = $controller->getIndexData($access);
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript(0);
 ?>
 
 
@@ -163,10 +164,10 @@ $data = $controller->getIndexData($access);
                                     <?= date('d/m/Y', strtotime($exp['date'])) ?>
                                 </td>
                                 <td class="migrated-style-13">
-                                    <button type="button" class="btn-action btn-warning me-1" onclick="openEditModal('expenditure', <?= $exp['expenditure_id'] ?>, '<?= htmlspecialchars(addslashes($exp['information'] ?? '')) ?>', <?= $exp['nominal'] ?>, '<?= $isoDateExp ?>', <?= (int)($exp['expenditure_category_id'] ?? 0) ?>)">
+                                    <button type="button" class="btn-action btn-warning me-1" onclick="openEditModal('expenditure', <?= $exp['expenditure_id'] ?>, '<?= htmlspecialchars(addslashes($exp['information'] ?? '')) ?>', <?= $exp['nominal'] ?>, '<?= $isoDateExp ?>', <?= (int)($exp['expenditure_category_id'] ?? 0) ?>, <?= (int)$exp['store_id'] ?>)">
                                         <i class="fas fa-pen"></i>
                                     </button>
-                                    <button type="button" class="btn-action btn-danger" onclick="deleteRecord('expenditure', <?= $exp['expenditure_id'] ?>)">
+                                    <button type="button" class="btn-action btn-danger" onclick="deleteRecord('expenditure', <?= $exp['expenditure_id'] ?>, <?= (int)$exp['store_id'] ?>)">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </td>
@@ -210,10 +211,10 @@ $data = $controller->getIndexData($access);
                                     <?= date('d/m/Y', strtotime($inc['date'])) ?>
                                 </td>
                                 <td class="migrated-style-13">
-                                    <button type="button" class="btn-action btn-warning me-1" onclick="openEditModal('income', <?= $inc['income_id'] ?>, '<?= htmlspecialchars(addslashes($inc['information'] ?? '')) ?>', <?= $inc['nominal'] ?>, '<?= $isoDateInc ?>')">
+                                    <button type="button" class="btn-action btn-warning me-1" onclick="openEditModal('income', <?= $inc['income_id'] ?>, '<?= htmlspecialchars(addslashes($inc['information'] ?? '')) ?>', <?= $inc['nominal'] ?>, '<?= $isoDateInc ?>', 0, <?= (int)$inc['store_id'] ?>)">
                                         <i class="fas fa-pen"></i>
                                     </button>
-                                    <button type="button" class="btn-action btn-danger" onclick="deleteRecord('income', <?= $inc['income_id'] ?>)">
+                                    <button type="button" class="btn-action btn-danger" onclick="deleteRecord('income', <?= $inc['income_id'] ?>, <?= (int)$inc['store_id'] ?>)">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </td>
@@ -229,6 +230,7 @@ $data = $controller->getIndexData($access);
 <div class="modal fade" id="modalEditFinance" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form class="modal-content migrated-style-15" id="formEditFinance">
+            <input type="hidden" name="store_id" id="edit_source_store_id">
             <input type="hidden" name="type" id="edit_type">
             <input type="hidden" name="expenditure_id" id="edit_expenditure_id">
             <input type="hidden" name="income_id" id="edit_income_id">
@@ -274,7 +276,8 @@ $data = $controller->getIndexData($access);
 </div>
 
 <script>
-function openEditModal(type, id, information, nominal, isoDate, categoryId = 0) {
+function openEditModal(type, id, information, nominal, isoDate, categoryId = 0, storeId = 0) {
+    document.getElementById('edit_source_store_id').value = storeId;
     document.getElementById('edit_type').value = type;
     document.getElementById('edit_information').value = information;
     document.getElementById('edit_nominal').value = nominal;
@@ -304,7 +307,7 @@ document.getElementById('formEditFinance').addEventListener('submit', function(e
     const actionUrl = type === 'expenditure' ? '/action?action=edit_expenditure' : '/action?action=edit_income';
     const formData = new URLSearchParams(new FormData(this));
 
-    fetch(actionUrl, {
+    centerFetch(actionUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: formData
@@ -329,7 +332,7 @@ document.getElementById('formEditFinance').addEventListener('submit', function(e
     });
 });
 
-function deleteRecord(type, id) {
+function deleteRecord(type, id, storeId) {
     const titleText = type === 'expenditure' ? 'Hapus Pengeluaran?' : 'Hapus Pemasukan?';
     const actionUrl = type === 'expenditure' ? '/action?action=delete_expenditure' : '/action?action=delete_income';
 
@@ -355,10 +358,10 @@ function deleteRecord(type, id) {
                 ? { expenditure_id: id, keterangan_hapus: result.value } 
                 : { income_id: id, keterangan_hapus: result.value };
 
-            fetch(actionUrl, {
+            centerFetch(actionUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams(bodyData)
+                body: new URLSearchParams({ ...bodyData, store_id: storeId })
             })
             .then(res => res.json())
             .then(data => {

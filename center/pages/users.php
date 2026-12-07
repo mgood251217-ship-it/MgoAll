@@ -8,22 +8,21 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/UserController.php';
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
-$controller = new UserController($koneksi);
+$controller = new UserController();
 $data = $controller->getIndexData();
 $groupedUsers = $data['groupedUsers'];
 $deletedUsers = $data['deletedUsers'];
 $stores = $data['stores'];
 $productionSectionsAvailable = $data['productionSectionsAvailable'];
-$migrationAccess = new AdministratorAccessController($koneksi);
+$migrationAccess = new AdministratorAccessController();
 $canMigrateUsers = $migrationAccess->can('migrate_user');
 $canManageUsers = $migrationAccess->can('set_user_session');
-$migrationAdministrator = (new ProductHistoryController($koneksi))->getAdministrator();
+$migrationAdministrator = CenterApi::administrator();
 $migrationStoreIds = [];
 $manageableStoreIds = [];
 foreach ($stores as $store) {
@@ -40,6 +39,8 @@ foreach ($groupedUsers as $group) foreach ($group as $user) {
         'user_id' => (int)$user['user_id'], 'store_id' => (int)$user['store_id'], 'name' => $user['name'], 'username' => $user['username'],
     ];
 }
+require_once __DIR__ . '/../functions/centerManagement.php';
+centerManagementScript(0);
 $renderUserMigration = function ($user) use ($migrationStoreIds) {
     if (!in_array((int)$user['store_id'], $migrationStoreIds, true)) return;
     ?>
@@ -144,7 +145,7 @@ $renderUserMigration = function ($user) use ($migrationStoreIds) {
                                 <?php if ($canManageUsers): ?>
                                     <td class="migrated-style-9">
                                         <?php if (in_array((int)$row['store_id'], $manageableStoreIds, true)): ?>
-                                            <form class="userDesktopForm d-inline-block" method="post" action="/action?action=set_user_session">
+                                            <form class="userDesktopForm d-inline-block" method="post" action="/action?action=set_user_session"><?= centerManagementFields() ?>
                                                 <input type="hidden" name="user_id" value="<?= (int)$row['user_id'] ?>">
                                                 <input type="hidden" name="store_id" value="<?= (int)$row['store_id'] ?>">
                                                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['user_desktop_csrf'], ENT_QUOTES, 'UTF-8') ?>">
@@ -207,7 +208,7 @@ $renderUserMigration = function ($user) use ($migrationStoreIds) {
 <?php if ($canMigrateUsers): ?>
 <div class="modal fade" id="migrateUserModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content modal-content-custom" method="post" action="/action?action=migrate_user" id="migrateUserForm">
+        <form class="modal-content modal-content-custom" method="post" action="/action?action=migrate_user" id="migrateUserForm"><?= centerManagementFields() ?>
             <div class="modal-header modal-header-custom"><h5 class="modal-title-custom">Migrasi Order User</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
             <div class="modal-body modal-body-custom">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['user_migration_csrf'], ENT_QUOTES, 'UTF-8') ?>">
@@ -253,7 +254,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <div class="modal fade" id="modalTambahUser" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form class="modal-content modal-content-custom" method="post" action="/action?action=add_user" enctype="multipart/form-data">
+        <form class="modal-content modal-content-custom" method="post" action="/action?action=add_user" enctype="multipart/form-data"><?= centerManagementFields() ?>
             <div class="modal-header modal-header-custom">
                 <h5 class="modal-title-custom">Tambah User Baru</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -319,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form class="modal-content modal-content-custom" method="post" action="/action?action=edit_user" enctype="multipart/form-data">
+        <form class="modal-content modal-content-custom" method="post" action="/action?action=edit_user" enctype="multipart/form-data"><?= centerManagementFields() ?>
             <input type="hidden" name="user_id" id="edit_user_id">
             <div class="modal-header modal-header-custom">
                 <h5 class="modal-title-custom">Edit User</h5>
@@ -421,7 +422,7 @@ document.addEventListener('submit', async function(e) {
     if (button.disabled) return;
     button.disabled = true;
     try {
-        const response = await fetch('/action?action=set_user_session', {
+        const response = await centerFetch('/action?action=set_user_session', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams(new FormData(form)).toString()
@@ -581,7 +582,7 @@ function deleteUser(userId) {
         customClass: { popup: 'rounded-4' }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=delete_user', {
+            centerFetch('/action?action=delete_user', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ user_id: userId })
@@ -611,7 +612,7 @@ function restoreUser(userId) {
         customClass: { popup: 'rounded-4' }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=restore_user', {
+            centerFetch('/action?action=restore_user', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ user_id: userId })
@@ -641,7 +642,7 @@ function changeStore(userId, storeId, storeName) {
         customClass: { popup: 'rounded-4' }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=change_user_store', {
+            centerFetch('/action?action=change_user_store', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ user_id: userId, store_id: storeId })
