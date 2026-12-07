@@ -1,20 +1,19 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
 if (empty($_SESSION['admin_logged_in'])) { header('Location: /login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../controllers/AdministratorAccessController.php';
-$accessController = new AdministratorAccessController($koneksi);
+$accessController = new AdministratorAccessController();
 if (!$accessController->isAll()) {
     http_response_code(403);
     echo '<div class="alert alert-danger">Halaman ini hanya untuk akun dengan akses ALL.</div>';
     return;
 }
-$ready = $accessController->isAvailable();
-$administrators = $koneksi->query('SELECT administrator_id, name, username, access FROM administrator ORDER BY name, administrator_id')->fetch_all(MYSQLI_ASSOC);
-$selectedId = max(0, (int)($_GET['administrator_id'] ?? 0));
-$selected = null;
-foreach ($administrators as $administrator) if ((int)$administrator['administrator_id'] === $selectedId) $selected = $administrator;
-$permissions = $selected && $ready ? $accessController->permissionsFor($selectedId) : [];
+$data = $accessController->getData();
+$ready = $data['ready'];
+$administrators = $data['administrators'];
+$selectedId = $data['selectedId'];
+$selected = $data['selected'];
+$permissions = $data['permissions'];
 $_SESSION['administrator_access_csrf'] = $_SESSION['administrator_access_csrf'] ?? bin2hex(random_bytes(32));
 $escape = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };
 ?>

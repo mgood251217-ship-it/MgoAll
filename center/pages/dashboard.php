@@ -8,10 +8,9 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../controllers/DashboardController.php';
 
-$controller = new DashboardController($koneksi);
+$controller = new DashboardController();
 $data = $controller->getIndexData();
 
 $locationsJS = json_encode($data['locations']);

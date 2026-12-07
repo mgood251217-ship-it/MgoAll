@@ -8,10 +8,9 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../controllers/HelpdeskController.php';
 
-$helpdesk = new HelpdeskController($koneksi);
+$helpdesk = new HelpdeskController();
 $tickets = $helpdesk->getTickets();
 $_SESSION['helpdesk_csrf'] = $_SESSION['helpdesk_csrf'] ?? bin2hex(random_bytes(32));
 
@@ -135,6 +134,7 @@ $statusLabels = [
                 <td>
                     <form class="migrated-style-24" method="POST" action="/action?action=update_help_status">
                         <input type="hidden" name="id" value="<?= (int) ($ticket['id'] ?? 0) ?>">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['helpdesk_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                         <input type="hidden" name="status" value="<?= htmlspecialchars($status) ?>">
                         <div class="dropdown">
                             <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle migrated-style-100" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Ubah status tiket">

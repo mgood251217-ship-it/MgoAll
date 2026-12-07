@@ -7,14 +7,8 @@ class ProductHistoryController {
     public function __construct($db) { $this->db = $db; }
 
     public function getAdministrator() {
-        if (session_status() === PHP_SESSION_NONE) session_start();
-        $encryptedId = $_SESSION['admin_logged_in']['administrator_id'] ?? '';
-        if (!is_string($encryptedId) || $encryptedId === '') return null;
-        $id = filter_var(startEnk('dek', $encryptedId), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (!$id) return null;
-        $stmt = $this->db->prepare('SELECT administrator_id, access FROM administrator WHERE administrator_id = ?');
-        $stmt->bind_param('i', $id); $stmt->execute(); $admin = $stmt->get_result()->fetch_assoc(); $stmt->close();
-        return $admin;
+        require_once __DIR__ . '/../functions/centerApi.php';
+        return CenterApi::administrator();
     }
 
     public function canView() {

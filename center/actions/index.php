@@ -8,6 +8,9 @@ if (empty($action)) {
     }
 }
 
+require_once __DIR__ . '/../functions/centerActions.php';
+handleCenterApiAction($action);
+
 require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../controllers/AdministratorAccessController.php';
 $administratorAccess = new AdministratorAccessController($koneksi);
@@ -42,17 +45,6 @@ switch ($action) {
         require_once __DIR__ . '/../controllers/GlobalProductController.php';
         (new GlobalProductController($koneksi))->save();
         break;
-    case 'save_administrator_access':
-        $administratorAccess->save();
-        break;
-    case 'login':
-    case 'logout':
-        require_once __DIR__ . '/../controllers/AuthController.php';
-        $authController = new AuthController();
-        if ($action === 'login') $authController->login();
-        if ($action === 'logout') $authController->logout();
-        break;
-        
     case 'add_store':
     case 'edit_store':
     case 'copy_store_catalog':
@@ -81,29 +73,6 @@ switch ($action) {
         if ($action === 'change_user_store') $userController->changeStore();
         if ($action === 'migrate_user') $userController->migrateUser();
         if ($action === 'set_user_session') $userController->setSession();
-        break;
-
-    case 'update_help_answer':
-        require_once __DIR__ . '/../controllers/HelpdeskController.php';
-        $helpdeskController = new HelpdeskController($koneksi);
-        if ($helpdeskController->updateAnswer()) {
-            $_SESSION['swal_success'] = 'Jawaban tiket berhasil diperbarui.';
-        } else {
-            $_SESSION['swal_error'] = 'Gagal memperbarui jawaban tiket. Muat ulang halaman dan coba lagi.';
-        }
-        header('Location: /helpdesk');
-        exit;
-
-    case 'update_help_status':
-        require_once __DIR__ . '/../controllers/HelpdeskController.php';
-        $helpdeskController = new HelpdeskController($koneksi);
-        if ($helpdeskController->updateStatus()) {
-            $_SESSION['swal_success'] = 'Status tiket berhasil diperbarui.';
-        } else {
-            $_SESSION['swal_error'] = 'Gagal memperbarui status tiket.';
-        }
-        header('Location: /helpdesk');
-        exit;
         break;
 
     case 'add_product':

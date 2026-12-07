@@ -1,9 +1,6 @@
 <?php
-$sidebarAllAccess = false;
-if (isset($koneksi) && !empty($_SESSION['admin_logged_in'])) {
-    require_once __DIR__ . '/../controllers/ProductHistoryController.php';
-    $sidebarAllAccess = (new ProductHistoryController($koneksi))->canView();
-}
+require_once __DIR__ . '/../functions/centerApi.php';
+$sidebarAllAccess = !empty($_SESSION['center_api_token']) && CenterApi::administrator()['access'] === 'ALL';
 $sidebarRoute = trim($route ?? 'dashboard', '/') ?: 'dashboard';
 $sidebarGroups = [
     ['label' => 'Data Utama', 'icon' => 'fa-database', 'items' => [

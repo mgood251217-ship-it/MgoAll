@@ -11,9 +11,8 @@ if (empty($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../controllers/LoginActivityController.php';
-$controller = new LoginActivityController($koneksi);
+$controller = new LoginActivityController();
 if (!$controller->canView()) {
     http_response_code(403);
     echo '<div class="alert alert-danger">Halaman ini hanya untuk akun dengan akses ALL.</div>';

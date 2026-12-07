@@ -132,7 +132,7 @@ function redirect($url){
 
 
 function startEnk($enkdek, $enkvalue){
-    $enkkey = $_ENV['ENCRYPTION_KEY'] ?? '';
+    $enkkey = getenv('ENCRYPTION_KEY') ?: ($_ENV['ENCRYPTION_KEY'] ?? '');
     $enkmethod = "aes-256-cbc";
     $iv_length = openssl_cipher_iv_length($enkmethod);
 
