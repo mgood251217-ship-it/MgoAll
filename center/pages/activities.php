@@ -1,9 +1,9 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
 if (empty($_SESSION['admin_logged_in'])) { header('Location: /login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/ActivityController.php';
-$controller = new ActivityController($koneksi);
+$controller = new ActivityController();
 if (!$controller->canView()) {
     http_response_code(403);
     echo '<div class="alert alert-danger">Halaman ini hanya untuk akun dengan akses ALL.</div>';

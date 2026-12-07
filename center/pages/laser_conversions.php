@@ -4,9 +4,9 @@ if (empty($_SESSION['admin_logged_in'])) {
     header('Location: /login');
     exit;
 }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/LaserConversionController.php';
-$controller = new LaserConversionController($koneksi);
+$controller = new LaserConversionController();
 $data = $controller->getData();
 $_SESSION['laser_conversion_csrf'] = $_SESSION['laser_conversion_csrf'] ?? bin2hex(random_bytes(32));
 $escape = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };

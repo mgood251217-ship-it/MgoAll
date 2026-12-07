@@ -21,9 +21,9 @@ if (!isset($_SESSION['admin_logged_in'])) {
     header('Location: ' . $base . '/login');
     exit;
 }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/TutorialController.php';
-$controller = new TutorialController($koneksi);
+$controller = new TutorialController();
 $_SESSION['tutorial_csrf'] = $_SESSION['tutorial_csrf'] ?? bin2hex(random_bytes(32));
 $escape = static function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };
 $error = '';
@@ -86,6 +86,7 @@ try {
         error_log('Tutorial list: ' . $loadError->getMessage());
     }
 } catch (Throwable $e) {
+    if ($e instanceof CenterApiException) throw $e;
     error_log('Tutorial: ' . $e->getMessage());
     if ($e instanceof mysqli_sql_exception && strpos($e->getMessage(), 'thumbnail_filename') !== false) {
         $error = 'Kolom thumbnail_filename belum tersedia. Jalankan migrasi tutorials_thumbnail_migration.sql pada database yang digunakan server.';

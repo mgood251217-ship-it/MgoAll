@@ -1,9 +1,9 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
 if (empty($_SESSION['admin_logged_in'])) { header('Location: /login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/PromotionController.php';
-$data = (new PromotionController($koneksi))->getData();
+$data = (new PromotionController())->getData();
 $_SESSION['promotion_csrf'] = $_SESSION['promotion_csrf'] ?? bin2hex(random_bytes(32));
 header('Cache-Control: no-store');
 $escape = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };

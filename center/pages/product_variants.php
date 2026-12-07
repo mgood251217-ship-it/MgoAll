@@ -1,11 +1,11 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
 if (empty($_SESSION['admin_logged_in'])) { header('Location: /login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/VariantController.php';
-$data = (new VariantController($koneksi))->getData();
+$data = (new VariantController())->getData();
 require_once __DIR__ . '/../controllers/AdministratorAccessController.php';
-$canMigrateVariant = (new AdministratorAccessController($koneksi))->can('migrate_product');
+$canMigrateVariant = (new AdministratorAccessController())->can('migrate_product');
 $_SESSION['product_migration_csrf'] = $_SESSION['product_migration_csrf'] ?? bin2hex(random_bytes(32));
 $_SESSION['variant_csrf'] = $_SESSION['variant_csrf'] ?? bin2hex(random_bytes(32));
 $escape = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
@@ -145,7 +145,7 @@ $groupControl = function ($original = '') use ($escape, $choiceControl, $data) {
             variant.replaceChildren(new Option('Memuat varian...', '')); variant.disabled = true; submit.disabled = true; error.textContent = '';
             try {
                 const params = new URLSearchParams({ action: 'get_product_variants', store_id: <?= json_encode((int)$data['store']) ?>, product_id: product.value });
-                const response = await fetch('/action?' + params, { signal: current.signal });
+                const response = await centerFetch('/action?' + params, { signal: current.signal });
                 const result = await response.json();
                 if (current !== request) return;
                 if (!response.ok || !result.success) throw new Error(result.message || 'Gagal mengambil varian.');

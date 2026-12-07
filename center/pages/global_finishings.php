@@ -3,13 +3,14 @@ if (session_status()===PHP_SESSION_NONE) session_start();
 $base=trim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'] ?? '')),'/');
 $base=$base!=='' ? '/'.$base : '';
 if (empty($_SESSION['admin_logged_in'])) { header('Location: '.$base.'/login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/GlobalFinishingController.php';
-$controller=new GlobalFinishingController($koneksi);
+$controller=new GlobalFinishingController();
 if (!$controller->canView()) { http_response_code(403); echo '<div class="alert alert-danger">Halaman ini hanya untuk akun dengan akses ALL.</div>'; return; }
 $escape=function($value){return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');};
 try { $data=$controller->getData(); }
 catch(Throwable $e) {
+    if ($e instanceof CenterApiException) throw $e;
     http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
     error_log('Global finishing page: '.$e->getMessage());
     echo '<div class="alert alert-danger">'.$escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Finishing global belum dapat dimuat. Periksa file dan skema database.').'</div>'; return;

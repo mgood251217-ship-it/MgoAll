@@ -4,15 +4,15 @@ if (empty($_SESSION['admin_logged_in'])) { header('Location: /login'); exit; }
 $packageBufferLevel = ob_get_level();
 ob_start();
 try {
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 $isBundleTab = ($_GET['tab'] ?? '') === 'bundles';
 if ($isBundleTab) {
     require_once __DIR__ . '/../controllers/BundleController.php';
-    $bundlePageData = (new BundleController($koneksi))->getData();
+    $bundlePageData = (new BundleController())->getData();
     $data = ['store_id' => $bundlePageData['store'], 'finishings' => []];
 } else {
     require_once __DIR__ . '/../controllers/PackagePriceController.php';
-    $data = (new PackagePriceController($koneksi))->getData();
+    $data = (new PackagePriceController())->getData();
 }
 $_SESSION['package_price_csrf'] = $_SESSION['package_price_csrf'] ?? bin2hex(random_bytes(32));
 header('Cache-Control: no-store');
@@ -210,6 +210,7 @@ $packageModalEnd = function ($label, $danger = false) use ($escape) { ?>
 $packageHtml = ob_get_clean();
 echo $packageHtml;
 } catch (Throwable $e) {
+    if ($e instanceof CenterApiException) throw $e;
     while (ob_get_level() > $packageBufferLevel) ob_end_clean();
     $reference = 'paket-' . ((int)$e->getCode() ?: 'load');
     error_log('Harga paket [' . $reference . ']: ' . $e);

@@ -25,7 +25,7 @@ class CenterApi {
         return $url;
     }
 
-    public static function request($method, $path, array $input = [], $authenticated = true, array $files = []) {
+    public static function request($method, $path, array $input = [], $authenticated = true, array $files = [], $raw = false) {
         $method = strtoupper($method);
         if (!preg_match('~^/[a-zA-Z0-9/_-]+$~D', $path)) {
             throw new LogicException('Path API Center tidak valid.');
@@ -53,7 +53,7 @@ class CenterApi {
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_TIMEOUT => $files ? 115 : 30,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         ];
@@ -88,6 +88,7 @@ class CenterApi {
         $failed = $body === false;
         unset($handle);
         if ($failed) throw new CenterApiException('API Center tidak dapat dihubungi. Silakan coba lagi.');
+        if ($raw && $status >= 200 && $status < 300) return $body;
         $result = json_decode($body, true);
         if (!is_array($result) || !isset($result['success']) || !is_bool($result['success']) || !array_key_exists('data', $result)) {
             throw new CenterApiException('Respons API Center tidak valid. Silakan coba lagi.');

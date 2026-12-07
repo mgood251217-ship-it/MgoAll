@@ -19,7 +19,7 @@ function centerManagementScript($store = 0) {
     centerManagementFields();
     $config = json_encode(['action' => centerPath('/action'), 'store' => (int)$store,
         'csrf' => $_SESSION['center_management_csrf']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-    echo '<script>const centerManagement = ' . $config . ';
+    echo '<script>window.centerManagement = ' . $config . ';
     function centerFetch(input, options = {}) {
         const url = new URL(input, window.location.href);
         const headers = new Headers(options.headers || {});

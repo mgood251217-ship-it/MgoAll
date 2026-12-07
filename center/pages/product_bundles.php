@@ -1,8 +1,8 @@
 <?php
 require_once __DIR__ . '/../controllers/BundleController.php';
 
-$bundleData = $bundlePageData ?? (new BundleController($koneksi))->getData();
-$canBundle = (new AdministratorAccessController($koneksi))->can('save_product_bundle');
+$bundleData = $bundlePageData ?? (new BundleController())->getData();
+$canBundle = (new AdministratorAccessController())->can('save_product_bundle');
 $_SESSION['product_bundle_csrf'] = $_SESSION['product_bundle_csrf'] ?? bin2hex(random_bytes(32));
 $editing = null;
 foreach ($bundleData['bundles'] as $bundle) {

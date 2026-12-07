@@ -200,11 +200,25 @@ async function port() {
         ['edit_payment', { payment_id: '1', order_id: '101' }, '/api/center/stores/8/payments/1/update'],
         ['delete_payment', { payment_id: '1', order_id: '101' }, '/api/center/stores/8/payments/1/delete'],
         ['edit_expenditure', { expenditure_id: '1' }, '/api/center/stores/8/expenditures/1/update'],
+        ['add_product', {store_id:'8'}, '/api/center/stores/8/products'],
+        ['edit_finishing', {store_id:'8',finishing_id:'4'}, '/api/center/stores/8/finishings/4/update'],
+        ['save_product_variant', {store_id:'8'}, '/api/center/stores/8/product-variants'],
+        ['save_global_product', {}, '/api/center/global-products'],
+        ['save_global_finishing', {}, '/api/center/global-finishings'],
+        ['save_stock_master', {}, '/api/center/global-stock-masters'],
+        ['edit_global_stock_category', {store_id:'8', id:'4'}, '/api/center/stores/8/global-stocks/categories/4/update'],
+        ['save_branch_check', {store_id:'8'}, '/api/center/stores/8/branch-checks'],
+        ['add_checklist_item', {group_id:'4'}, '/api/center/checklist-master/item'],
+        ['delete_checklist_group', {id:'4'}, '/api/center/checklist-master/group/4/delete'],
+        ['save_promotion', {store_id:'8'}, '/api/center/stores/8/promotions'],
+        ['save_price_tiers', {store_id:'8'}, '/api/center/stores/8/price-tiers'],
+        ['save_product_bundle', {store_id:'8'}, '/api/center/stores/8/product-bundles'],
+        ['save_laser_conversion', {store_id:'8'}, '/api/center/stores/8/laser-conversions'],
         ['delete_income', { income_id: '2' }, '/api/center/stores/8/income/2/delete'],
     ];
     for (const [action, input, endpoint] of actions) {
         const result = await request('/action?action=' + action + '&source_store_id=8', { ...input, center_csrf: managementCsrf });
-        assert([200,302].includes(result.status), action + ': ' + result.text);
+        assert([200,302,303].includes(result.status), action + ': ' + result.text);
         assert.equal(managementCalls.at(-1).endpoint, endpoint, action);
         if (action === 'maklun') assert.equal(managementCalls.at(-1).body.store_id, '14');
     }

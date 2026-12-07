@@ -8,13 +8,13 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/BranchCheckController.php';
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
-$controller = new BranchCheckController($koneksi);
+$controller = new BranchCheckController();
 $data = $controller->getIndexData($access);
 
 $statusBadgeClass = [
@@ -51,6 +51,7 @@ function renderChecklistRow($no, $name, $kind, $id, $status, $notes, $photos = [
     echo '</tr>';
 }
 ?>
+<script>centerManagement.store = <?= (int)($data['current_store_id'] ?? $data['store'] ?? 0) ?>;</script>
 
 <div class="page-header">
     <h2>Checklist Pengecekan Cabang</h2>
@@ -436,7 +437,7 @@ function buildSavePayload() {
 }
 
 function saveBranchCheck() {
-    fetch('/action?action=save_branch_check', {
+    centerFetch('/action?action=save_branch_check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildSavePayload())
@@ -461,7 +462,7 @@ function saveBranchCheck() {
 }
 
 function silentSaveBranchCheck() {
-    return fetch('/action?action=save_branch_check', {
+    return centerFetch('/action?action=save_branch_check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildSavePayload())
@@ -509,7 +510,7 @@ function uploadRowPhoto(kind, id, input) {
         formData.append('id', id);
         formData.append('photo', file);
 
-        fetch('/action?action=upload_branch_check_photo', {
+        centerFetch('/action?action=upload_branch_check_photo', {
             method: 'POST',
             body: formData
         })
@@ -541,7 +542,7 @@ function uploadPhoto(branchCheckId) {
     formData.append('branch_check_id', branchCheckId);
     formData.append('photo', input.files[0]);
 
-    fetch('/action?action=upload_branch_check_photo', {
+    centerFetch('/action?action=upload_branch_check_photo', {
         method: 'POST',
         body: formData
     })
@@ -576,7 +577,7 @@ function deletePhoto(id, btn) {
         customClass: { popup: 'rounded-4' }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch('/action?action=delete_branch_check_photo', {
+            centerFetch('/action?action=delete_branch_check_photo', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ id: id })
@@ -655,7 +656,7 @@ function formatIndonesianDate(dateStr) {
 }
 
 function loadImageAsDataUrl(url) {
-    return fetch(url)
+    return centerFetch(url)
         .then(function (res) {
             if (!res.ok) throw new Error('fetch failed');
             return res.blob();

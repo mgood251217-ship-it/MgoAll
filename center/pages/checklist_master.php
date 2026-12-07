@@ -8,11 +8,11 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/ChecklistMasterController.php';
 
-$controller = new ChecklistMasterController($koneksi);
+$controller = new ChecklistMasterController();
 $data = $controller->getIndexData();
 
 function renderVisibilityButton($type, $id, $name, $hiddenStores)
@@ -222,7 +222,7 @@ function confirmAndDelete(title, action, id) {
 }
 
 function postAction(action, body) {
-    fetch('/action?action=' + action, {
+    centerFetch('/action?action=' + action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(body)

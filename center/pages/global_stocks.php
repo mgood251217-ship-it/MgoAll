@@ -3,12 +3,13 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 $base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
 $base = $base !== '' ? '/' . $base : '';
 if (empty($_SESSION['admin_logged_in'])) { header('Location: ' . $base . '/login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/GlobalStockController.php';
 $escape = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };
 header('Cache-Control: no-store');
-try { $data = (new CenterGlobalStockController($koneksi))->getData(); }
+try { $data = (new CenterGlobalStockController())->getData(); }
 catch (Throwable $e) {
+    if ($e instanceof CenterApiException) throw $e;
     http_response_code($e instanceof DomainException ? 403 : ($e instanceof InvalidArgumentException ? 422 : 500));
     error_log('Center global stock: ' . $e->getMessage());
     echo '<div class="alert alert-danger" role="alert">' . $escape($e instanceof DomainException || $e instanceof InvalidArgumentException ? $e->getMessage() : 'Stok global belum dapat dimuat. Silakan coba lagi.') . '</div>';

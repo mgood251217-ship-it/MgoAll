@@ -37,6 +37,10 @@ try {
     }
 
     ob_start();
+    if (!in_array($route, ['users', 'stores', 'orders', 'order', 'transactions', 'finance', 'maklun', 'login'], true)) {
+        require_once __DIR__ . '/functions/centerManagement.php';
+        centerManagementScript();
+    }
 
     switch ($route) {
         case '':
@@ -171,6 +175,12 @@ try {
     }
 
     $content = ob_get_clean();
+    if ($route !== 'login') {
+        $content = preg_replace_callback('~<form\b[^>]*>~i', function ($match) {
+            return preg_match('~method=["\']post["\']~i', $match[0])
+                ? $match[0] . centerManagementFields() : $match[0];
+        }, $content);
+    }
 
     if ($route === 'global-products' && ($_GET['modal_only'] ?? '') === '1') {
         header('Cache-Control: no-store');

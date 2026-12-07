@@ -3,9 +3,9 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 $base = trim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
 $base = $base !== '' ? '/' . $base : '';
 if (empty($_SESSION['admin_logged_in'])) { header('Location: ' . $base . '/login'); exit; }
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../controllers/GlobalProductController.php';
-$controller = new GlobalProductController($koneksi);
+$controller = new GlobalProductController();
 if (!$controller->canView()) {
     http_response_code(403);
     echo '<div class="alert alert-danger">Halaman ini hanya untuk akun dengan akses ALL.</div>';
@@ -14,6 +14,7 @@ if (!$controller->canView()) {
 $escape = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); };
 try { $data = $controller->getData(); }
 catch (Throwable $e) {
+    if ($e instanceof CenterApiException) throw $e;
     http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
     error_log('Global product page: ' . $e->getMessage());
     echo '<div class="alert alert-danger">' . $escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Produk global belum dapat dimuat. Periksa kelengkapan file dan skema database.') . '</div>';
@@ -758,7 +759,7 @@ initializeGlobalProductModals();
                     tab: 'prices', global_id: String(id), global_category: <?= json_encode($data['category'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                     store_id: <?= json_encode((string)$data['store']) ?>, modal_only: '1'
                 });
-                const response = await fetch(url, { signal: current.signal, cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const response = await centerFetch(url, { signal: current.signal, cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
                 const page = new DOMParser().parseFromString(await response.text(), 'text/html');
                 if (request !== current) return;
                 const context = page.getElementById('globalProductModalContext');

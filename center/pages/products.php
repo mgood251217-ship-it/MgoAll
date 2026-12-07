@@ -8,19 +8,19 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit;
 }
 
-require_once __DIR__ . '/../config/connect.php';
+require_once __DIR__ . '/../functions/centerApi.php';
 require_once __DIR__ . '/../functions/helpers.php';
 require_once __DIR__ . '/../controllers/ProductController.php';
 
 $access = isset($_SESSION['admin_logged_in']['access']) ? startEnk('dek', $_SESSION['admin_logged_in']['access']) : '';
 
 require_once __DIR__ . '/../controllers/AdministratorAccessController.php';
-$administratorAccess = new AdministratorAccessController($koneksi);
+$administratorAccess = new AdministratorAccessController();
 $canProductAction = function ($action) use ($administratorAccess) {
     foreach ($administratorAccess->requiredFor($action, []) as $permission) if (!$administratorAccess->can($permission)) return false;
     return true;
 };
-$controller = new ProductController($koneksi);
+$controller = new ProductController();
 $data = $controller->getIndexData($access);
 $_SESSION['category_csrf'] = $_SESSION['category_csrf'] ?? bin2hex(random_bytes(32));
 $returnFilters = [
@@ -1044,7 +1044,7 @@ document.addEventListener('DOMContentLoaded', function() {
             try {
                 const query = new URLSearchParams({action: 'get_global_product_links', store_id: form.elements.store_id.value, product_id: form.elements.product_id.value});
                 if (globalId !== undefined) query.set('global_id', globalId);
-                const response = await fetch('/action?' + query, {signal: request.signal});
+                const response = await centerFetch('/action?' + query, {signal: request.signal});
                 const result = await response.json();
                 if (ticket !== sequence) return;
                 if (!response.ok || !result.success) throw new Error(result.message || 'Pilihan produk global gagal dimuat.');
@@ -1356,7 +1356,7 @@ document.addEventListener('DOMContentLoaded', function() {
         migrationVariantStatus.hidden = false; migrationVariantStatus.textContent = 'Memuat varian tujuan...';
         try {
             const query = new URLSearchParams({ action: 'get_product_variants', store_id: migrationForm.elements.store_id.value, product_id: productId });
-            const response = await fetch('/action?' + query, { headers: { Accept: 'application/json' } });
+            const response = await centerFetch('/action?' + query, { headers: { Accept: 'application/json' } });
             const result = await response.json();
             if (request !== migrationRequest) return;
             if (!response.ok || !result.success || !Array.isArray(result.data)) throw new Error('Gagal memuat varian. Pilih ulang produk tujuan.');
@@ -1522,7 +1522,7 @@ function deleteData(type, id) {
         customClass: { popup: 'rounded-4' }
     }).then((result) => {
         if (result.isConfirmed) {
-            fetch(url, {
+            centerFetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: bodyData
