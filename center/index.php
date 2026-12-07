@@ -43,6 +43,9 @@ try {
     }
 
     switch ($route) {
+        case 'drive':
+            require 'pages/drive.php';
+            break;
         case '':
         case 'dashboard':
             require 'pages/dashboard.php';
