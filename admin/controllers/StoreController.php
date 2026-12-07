@@ -93,19 +93,28 @@ class StoreController {
 
     public function storeLogo(): void {
         $path = $_GET['path'] ?? null;
-        if (!$path) {
+        if (!is_string($path) || $path === '' || $path === '0') {
             Response::error('path required', 400);
             return;
         }
 
-        $path = str_replace(['..', '\\'], '', $path);
-        $fullPath = $_ENV['BASE_PATH_UPLOAD'] . '/image/' . $path;
-
-        if (!file_exists($fullPath)) {
+        $filename = str_starts_with($path, 'store/') ? substr($path, 6) : '';
+        if ($filename === '' || $filename === '.' || $filename === '..' || strpbrk($filename, "/\\\0:") !== false) {
+            Response::error('Logo not found', 404);
+            return;
+        }
+        $root = realpath($_ENV['BASE_PATH_UPLOAD'] . '/image/store');
+        $fullPath = $root === false ? false : realpath($root . DIRECTORY_SEPARATOR . $filename);
+        if ($fullPath === false || !str_starts_with($fullPath, $root . DIRECTORY_SEPARATOR) || !is_file($fullPath)) {
+            Response::error('Logo not found', 404);
+            return;
+        }
+        $mime = mime_content_type($fullPath);
+        if (!in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'image/vnd.microsoft.icon', 'image/x-icon'], true)) {
             Response::error('Logo not found', 404);
             return;
         }
 
-        Response::file($fullPath, mime_content_type($fullPath));
+        Response::file($fullPath, $mime);
     }
 }
