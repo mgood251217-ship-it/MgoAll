@@ -64,8 +64,8 @@ $packageModalEnd = function ($label, $danger = false) use ($escape) { ?>
     foreach ($data['products'] as $product) {
         $products[$product['product_id']] = [
             'id' => (int)$product['product_id'], 'name' => $product['name'], 'category' => (int)$product['category_id'],
-            'supportsSize' => ProductFinishingPriceController::supportsDimensions($product),
-            'requiresSize' => ProductFinishingPriceController::requiresDimensions($product),
+            'supportsSize' => $product['supports_size'] ?? false,
+            'requiresSize' => $product['requires_size'] ?? false,
         ];
     }
 ?>
