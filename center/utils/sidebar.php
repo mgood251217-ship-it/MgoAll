@@ -6,8 +6,8 @@ $sidebarGroups = [
     ['label' => 'Data Utama', 'icon' => 'fa-database', 'items' => [
         ['path' => 'products', 'label' => 'Produk', 'icon' => 'fa-box', 'routes' => ['products', 'product-variants', 'price-tiers', 'promotions', 'package-prices', 'laser-conversions']],
         ['path' => 'drive', 'label' => 'Google Drive', 'icon' => 'fa-cloud', 'all' => true],
-        ['path' => 'global-products', 'label' => 'Produk Global', 'icon' => 'fa-globe', 'all' => true],
-        ['path' => 'global-finishings', 'label' => 'Finishing Global', 'icon' => 'fa-globe', 'all' => true],
+        ['path' => 'global-products', 'label' => 'Master Produk', 'icon' => 'fa-globe', 'all' => true],
+        ['path' => 'global-finishings', 'label' => 'Master Finishing', 'icon' => 'fa-globe', 'all' => true],
         ['path' => 'global-stock-masters', 'label' => 'Master Stok Opname', 'icon' => 'fa-boxes-stacked', 'all' => true],
         ['path' => 'stores', 'label' => 'Toko', 'icon' => 'fa-store'],
         ['path' => 'users', 'label' => 'Pengguna', 'icon' => 'fa-users'],

@@ -17,7 +17,7 @@ catch (Throwable $e) {
     if ($e instanceof CenterApiException) throw $e;
     http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
     error_log('Global product page: ' . $e->getMessage());
-    echo '<div class="alert alert-danger">' . $escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Produk global belum dapat dimuat. Periksa kelengkapan file dan skema database.') . '</div>';
+    echo '<div class="alert alert-danger">' . $escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Master Produk belum dapat dimuat. Periksa kelengkapan file dan skema database.') . '</div>';
     return;
 }
 $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(random_bytes(32));
@@ -59,7 +59,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
 <?php };
 
 ?>
-<div class="page-header"><h2>Produk Global</h2></div>
+<div class="page-header"><h2>Master Produk</h2></div>
 <?php foreach (['success', 'error'] as $type): ?>
     <?php if (!empty($_SESSION['global_product_' . $type])): ?>
         <div class="alert alert-<?= $type === 'error' ? 'danger' : 'success' ?>"><?= $escape($_SESSION['global_product_' . $type]) ?></div>
@@ -67,7 +67,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     <?php endif; ?>
 <?php endforeach; ?>
 <?php if (!$data['ready']): ?>
-    <div class="filter-card">Skema Produk Global belum tersedia. Jalankan SQL persiapan Produk Global terlebih dahulu.</div>
+    <div class="filter-card">Skema Master Produk belum tersedia. Jalankan SQL persiapan Master Produk terlebih dahulu.</div>
 <?php else: ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="<?= $data['tab'] === 'prices' ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => 'prices']) ?>">Tarif Maklun &amp; Kegagalan</a>
@@ -88,7 +88,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
             </div>
             <?php if ($data['tab'] === 'links'): ?>
             <div class="form-group" style="flex:1">
-                <label for="globalProduct"><?= $data['tab'] === 'links' ? 'Produk global tujuan' : 'Produk global' ?></label>
+                <label for="globalProduct"><?= $data['tab'] === 'links' ? 'Master Produk tujuan' : 'Master Produk' ?></label>
                 <select name="global_id" id="globalProduct" class="form-control" onchange="this.form.submit()">
                     <option value="0">Pilih produk</option>
                     <?php foreach ($data['globalOptions'] as $row): ?>
@@ -106,7 +106,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
     <?php if ($data['tab'] === 'prices'): ?>
 
         <div class="d-flex flex-wrap gap-2 mb-3">
-            <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="new">Tambah Produk Global</button>
+            <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalProductDataModal" data-global-product-mode="new">Tambah Master Produk</button>
         </div>
         <p id="globalProductModalFeedback" role="status" class="small" hidden></p>
         <div class="table-container"><div class="table-scroll"><table class="table-modern">
@@ -312,7 +312,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
 <?php endif; ?>
 
         <?php endif; ?>
-<?php $modalStart('globalProductDataModal', 'Data Produk Global', 'globalProductDataForm', 'save', 'lg'); ?>
+<?php $modalStart('globalProductDataModal', 'Data Master Produk', 'globalProductDataForm', 'save', 'lg'); ?>
                     <?php $hidden(); ?>
 
                     <div class="filter-form mb-3">
@@ -330,7 +330,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                     </div>
                     <?php if ($global): ?>
                         <div class="mb-3" id="globalSaveScope">
-                            <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah produk global saja</label>
+                            <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah master produk saja</label>
                             <label class="d-block"><input type="radio" name="save_scope" value="linked"> Ubah juga produk yang terhubung</label>
                         </div>
                         <fieldset id="globalPropagationFields" class="mb-3" disabled hidden>
@@ -393,9 +393,9 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                 <?php if (!empty($source['global_product_id'])): ?>
                     <p>Produk sumber sudah memiliki hubungan global. Kelola melalui tab Hubungkan Produk Lokal.</p>
                 <?php elseif ($data['importDuplicate']): ?>
-                    <p>Produk global dengan nama, kategori, dan satuan yang sama sudah ada: <strong><?= $escape($data['importDuplicate']['name']) ?></strong>.</p>
-                    <a class="btn-secondary-custom" href="<?= $url(['tab' => 'links', 'global_id' => $data['importDuplicate']['id'], 'global_category' => $data['importDuplicate']['category']]) ?>">Hubungkan ke Produk Global Ini</a>
-                <?php elseif (!$data['globalStockTrackingReady']): ?><p>Siapkan pengaturan kelola stok produk global terlebih dahulu.</p>
+                    <p>Master Produk dengan nama, kategori, dan satuan yang sama sudah ada: <strong><?= $escape($data['importDuplicate']['name']) ?></strong>.</p>
+                    <a class="btn-secondary-custom" href="<?= $url(['tab' => 'links', 'global_id' => $data['importDuplicate']['id'], 'global_category' => $data['importDuplicate']['category']]) ?>">Hubungkan ke Master Produk Ini</a>
+                <?php elseif (!$data['globalStockTrackingReady']): ?><p>Siapkan pengaturan kelola stok master produk terlebih dahulu.</p>
                 <?php else: ?>
                     <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalImportModal" >Tambahkan Produk dan Varian ke Global</button>
 <?php $modalStart('globalImportModal', 'Ambil Produk dari Toko', 'globalImportForm', 'import_product', 'lg'); ?>
@@ -444,11 +444,11 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                 <?php $currentGlobal = $data['local']['global_name']; ?>
                 <p class="mt-3">
                     Status: <strong style="color:var(<?= $currentGlobal !== null ? '--color-success' : '--color-warning' ?>)"><?= $connectionLabels[$data['local']['global_status']] ?></strong>
-                    <?php if ($currentGlobal !== null): ?><br>Produk global: <strong><?= $escape($currentGlobal) ?></strong><?php endif; ?>
+                    <?php if ($currentGlobal !== null): ?><br>Master Produk: <strong><?= $escape($currentGlobal) ?></strong><?php endif; ?>
                 </p>
                 <?php if ($global): ?>
                     <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalLinkModal" >Atur Hubungan</button>
-<?php $modalStart('globalLinkModal', 'Atur Hubungan Produk Global', 'globalProductLinkForm', 'link', 'lg'); ?>
+<?php $modalStart('globalLinkModal', 'Atur Hubungan Master Produk', 'globalProductLinkForm', 'link', 'lg'); ?>
                         <?php $hidden(); ?>
 
                         <p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= $escape($global['unit_type']) ?>).</p>
@@ -458,7 +458,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
                                 <tbody>
                                 <?php foreach ($data['localVariants'] as $localVariant): ?>
                                     <tr><td><?= $escape(GlobalProductController::label($localVariant['options_json'])) ?></td><td><select class="form-control" name="variant_links[<?= (int)$localVariant['id'] ?>]">
-                                        <option value="">Ikuti harga produk global</option>
+                                        <option value="">Ikuti harga master produk</option>
                                         <?php foreach ($data['variants'] as $variant): ?><option value="<?= (int)$variant['id'] ?>" <?= (int)$variant['id'] === (int)$localVariant['global_variant_id'] ? 'selected' : '' ?>><?= $escape(GlobalProductController::label($variant['options_json'])) ?></option><?php endforeach; ?>
                                     </select></td></tr>
                                 <?php endforeach; ?>
@@ -468,7 +468,7 @@ $modalEnd = function ($label, $buttonId = '', $disabled = false) use ($escape) {
 
 
 <?php $modalEnd('Simpan Hubungan', '', false); ?>
-                <?php else: ?><p>Pilih produk global tujuan di atas.</p><?php endif; ?>
+                <?php else: ?><p>Pilih master produk tujuan di atas.</p><?php endif; ?>
                 <?php if ($currentGlobal !== null): ?>
                     <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalUnlinkModal" >Lepaskan Hubungan</button>
 <?php $modalStart('globalUnlinkModal', 'Lepaskan Hubungan Produk', 'globalProductUnlinkForm', 'link', 'lg'); ?>
@@ -719,7 +719,7 @@ function initializeGlobalProductModals() {
                 form.elements.category.value = editing ? globalProduct.category : context.category;
                 form.elements.unit_type.value = editing ? globalProduct.unit_type : 'PCS';
                 form.elements.track_stock.value = editing ? String(globalProduct.track_stock ?? 1) : '1';
-                document.getElementById('globalProductDataModalTitle').textContent = editing ? 'Edit Produk Global' : 'Tambah Produk Global';
+                document.getElementById('globalProductDataModalTitle').textContent = editing ? 'Edit Master Produk' : 'Tambah Master Produk';
                 const scope = document.getElementById('globalSaveScope');
                 if (scope) {
                     scope.hidden = !editing;

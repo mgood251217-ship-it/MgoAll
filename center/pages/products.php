@@ -167,7 +167,7 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                     <th>ID Produk</th>
                     <th>Kategori</th>
                     <th>Nama Produk</th>
-                    <th>Produk Global</th>
+                    <th>Master Produk</th>
                     <th>Harga</th>
                     <th>Stok</th>
                     <th title="Jumlah varian produk">Varian</th>
@@ -327,7 +327,7 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                     <th class="migrated-style-78">No</th>
                     <th>Kategori</th>
                     <th>Nama Finishing</th>
-                    <th>Finishing Global</th>
+                    <th>Master Finishing</th>
                     <th>Harga</th>
                     <th>Stok</th>
                     <th title="Jumlah baris order_items yang memakai finishing ini, bukan total quantity">Jumlah Item Order</th>
@@ -464,7 +464,7 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
             <input type="hidden" name="store_id" value="<?= (int)$data['current_store_id'] ?>">
             <input type="hidden" name="product_id">
             <div class="modal-header modal-header-custom">
-                <h5 class="modal-title-custom" id="globalProductLinkTitle">Hubungkan Produk Global</h5>
+                <h5 class="modal-title-custom" id="globalProductLinkTitle">Hubungkan Master Produk</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body modal-body-custom">
@@ -475,11 +475,11 @@ $_SESSION['global_product_csrf'] = $_SESSION['global_product_csrf'] ?? bin2hex(r
                     <select id="globalLinkCategory" class="form-control-custom form-select" disabled></select>
                 </div>
                 <div class="mb-3">
-                    <label for="globalLinkProduct" class="form-label-custom">Produk global</label>
+                    <label for="globalLinkProduct" class="form-label-custom">Master Produk</label>
                     <select id="globalLinkProduct" name="global_id" class="form-control-custom form-select" required disabled></select>
                 </div>
                 <div id="globalLinkVariants" hidden>
-                    <p>Varian kosong mengikuti harga dasar produk global.</p>
+                    <p>Varian kosong mengikuti harga dasar master produk.</p>
                     <div class="table-scroll"><table class="table-modern global-link-variants-table">
                         <thead><tr><th>Varian produk</th><th>Varian global</th></tr></thead>
                         <tbody id="globalLinkVariantRows"></tbody>
@@ -1013,7 +1013,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 select.className = 'form-control-custom form-select';
                 select.name = `variant_links[${local.id}]`;
                 select.setAttribute('aria-label', `Varian global untuk ${name.textContent}`);
-                select.add(new Option('Ikuti harga dasar produk global', ''));
+                select.add(new Option('Ikuti harga dasar master produk', ''));
                 variants.forEach(variant => select.add(new Option(label(variant.options_json), variant.id)));
                 if (String(globalId) === String(state.local.global_product_id || 0)) {
                     select.value = variants.some(v => String(v.id) === String(local.global_variant_id)) ? String(local.global_variant_id) : '';
@@ -1025,7 +1025,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
         function renderProducts(selected = '') {
-            product.replaceChildren(new Option('Pilih produk global', ''));
+            product.replaceChildren(new Option('Pilih master produk', ''));
             if (Number(state.local.global_product_id) > 0) product.add(new Option('Lepaskan hubungan', '0'));
             state.globals.filter(global => global.category === category.value && unit(global.unit_type) === unit(state.local.unit_type)).forEach(global => {
                 product.add(new Option(`${global.name} (${global.unit_type})`, global.id));
@@ -1040,14 +1040,14 @@ document.addEventListener('DOMContentLoaded', function() {
             const ticket = ++sequence;
             ready = false; submit.disabled = true; product.disabled = true; category.disabled = true;
             variantRows.replaceChildren(); variantWrap.hidden = true;
-            message.textContent = 'Memuat pilihan produk global...'; message.style.color = 'var(--color-text-muted)';
+            message.textContent = 'Memuat pilihan master produk...'; message.style.color = 'var(--color-text-muted)';
             try {
                 const query = new URLSearchParams({action: 'get_global_product_links', store_id: form.elements.store_id.value, product_id: form.elements.product_id.value});
                 if (globalId !== undefined) query.set('global_id', globalId);
                 const response = await centerFetch('/action?' + query, {signal: request.signal});
                 const result = await response.json();
                 if (ticket !== sequence) return;
-                if (!response.ok || !result.success) throw new Error(result.message || 'Pilihan produk global gagal dimuat.');
+                if (!response.ok || !result.success) throw new Error(result.message || 'Pilihan master produk gagal dimuat.');
                 if (!state) {
                     state = result.data;
                     document.getElementById('globalLinkProductName').textContent = `${state.local.name} (${state.local.unit_type})`;
@@ -1061,10 +1061,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 category.disabled = false; product.disabled = false;
                 renderVariants(result.data.variants, Number(product.value));
                 ready = product.value !== ''; submit.disabled = !ready;
-                message.textContent = product.options.length > 1 ? '' : 'Belum ada produk global dengan satuan yang sesuai.';
+                message.textContent = product.options.length > 1 ? '' : 'Belum ada master produk dengan satuan yang sesuai.';
             } catch (error) {
                 if (error.name === 'AbortError' || ticket !== sequence) return;
-                message.textContent = error.message || 'Pilihan produk global gagal dimuat. Coba buka kembali.';
+                message.textContent = error.message || 'Pilihan master produk gagal dimuat. Coba buka kembali.';
                 message.style.color = 'var(--color-danger)';
                 category.disabled = !state; product.disabled = !state;
             }

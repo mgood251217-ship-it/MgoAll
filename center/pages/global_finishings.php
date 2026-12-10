@@ -13,7 +13,7 @@ catch(Throwable $e) {
     if ($e instanceof CenterApiException) throw $e;
     http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
     error_log('Global finishing page: '.$e->getMessage());
-    echo '<div class="alert alert-danger">'.$escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Finishing global belum dapat dimuat. Periksa file dan skema database.').'</div>'; return;
+    echo '<div class="alert alert-danger">'.$escape($e instanceof InvalidArgumentException ? $e->getMessage() : 'Master Finishing belum dapat dimuat. Periksa file dan skema database.').'</div>'; return;
 }
 $_SESSION['global_finishing_csrf']=$_SESSION['global_finishing_csrf'] ?? bin2hex(random_bytes(32));
 $csrf=$escape($_SESSION['global_finishing_csrf']);
@@ -43,7 +43,7 @@ $modalEnd=function($label)use($escape){ ?>
 <?php };
 
 ?>
-<div class="page-header"><h2>Finishing Global</h2></div>
+<div class="page-header"><h2>Master Finishing</h2></div>
 <?php foreach(['success','error'] as $type): ?>
     <?php if(!empty($_SESSION['global_finishing_'.$type])): ?>
         <div class="alert alert-<?= $type==='error' ? 'danger' : 'success' ?>"><?= $escape($_SESSION['global_finishing_'.$type]) ?></div>
@@ -66,7 +66,7 @@ $modalEnd=function($label)use($escape){ ?>
                 </select>
             </div>
             <?php if($data['tab']==='links'): ?>
-            <div class="form-group" style="flex:1"><label for="finishingGlobalId">Finishing global</label>
+            <div class="form-group" style="flex:1"><label for="finishingGlobalId">Master Finishing</label>
                 <select id="finishingGlobalId" name="global_id" class="form-control" onchange="this.form.submit()">
                     <option value="0">Pilih finishing</option>
                     <?php foreach($data['options'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id']===$data['globalId'] ? 'selected' : '' ?>><?= $escape($row['name'].' ('.$row['unit_type'].')') ?></option><?php endforeach; ?>
@@ -77,7 +77,7 @@ $modalEnd=function($label)use($escape){ ?>
     </div>
 
     <?php if($data['tab']==='prices'): ?>
-        <div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingDataModal" data-finishing-id="0">Tambah Finishing Global</button></div>
+        <div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingDataModal" data-finishing-id="0">Tambah Master Finishing</button></div>
         <div class="table-container"><div class="table-scroll"><table class="table-modern">
             <thead><tr><th>Nama Finishing</th><th>Satuan</th><th>Kelola Stok</th><th>Maklun</th><th>Kegagalan</th><th>Cabang Terhubung</th><th>Aksi</th></tr></thead>
             <tbody><?php foreach($data['options'] as $row): ?>
@@ -92,7 +92,7 @@ $modalEnd=function($label)use($escape){ ?>
             <?php if(!$data['options']): ?><tr><td colspan="7" class="text-center">Belum ada finishing pada kategori ini.</td></tr><?php endif; ?>
             </tbody>
         </table></div></div>
-        <?php $modalStart('globalFinishingDataModal','Data Finishing Global','globalFinishingDataForm','save'); ?>
+        <?php $modalStart('globalFinishingDataModal','Data Master Finishing','globalFinishingDataForm','save'); ?>
                     <?php $hidden(); ?>
                     <div class="filter-form mb-3">
                         <div class="form-group" style="flex:2"><label for="finishingName">Nama finishing</label><input id="finishingName" name="name" class="form-control" value="<?= $escape($global['name'] ?? '') ?>" maxlength="255" required></div>
@@ -102,7 +102,7 @@ $modalEnd=function($label)use($escape){ ?>
                     </div>
 
                         <div id="finishingSaveScope" class="mb-3">
-                            <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah finishing global saja</label>
+                            <label class="d-block mb-2"><input type="radio" name="save_scope" value="global" checked> Ubah master finishing saja</label>
                             <label class="d-block"><input type="radio" name="save_scope" value="linked"> Ubah juga finishing yang terhubung</label>
                         </div>
                         <fieldset id="finishingLinkedFields" class="mb-3" hidden disabled>
@@ -143,14 +143,14 @@ $modalEnd=function($label)use($escape){ ?>
             <?php if($local): ?>
                 <p class="mt-3">Finishing lokal: <strong><?= $escape($local['name']) ?></strong><br>
                     Status: <strong style="color:var(<?= $local['global_status']==='linked' ? '--color-success' : '--color-warning' ?>)"><?= $connectionLabels[$local['global_status']] ?></strong>
-                    <?php if($local['global_name']!==null): ?><br>Finishing global: <strong><?= $escape($local['global_name']) ?></strong><?php endif; ?>
+                    <?php if($local['global_name']!==null): ?><br>Master Finishing: <strong><?= $escape($local['global_name']) ?></strong><?php endif; ?>
                 </p>
                 <?php if($global): ?>
                     <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingLinkModal">Atur Hubungan</button>
                     <?php $modalStart('globalFinishingLinkModal','Atur Hubungan Finishing','globalFinishingLinkForm','link'); ?>
                         <?php $hidden(); ?><p>Hubungkan ke <strong><?= $escape($global['name']) ?></strong> (<?= $escape($global['unit_type']) ?>).</p>
                     <?php $modalEnd('Simpan Hubungan'); ?>
-                <?php else: ?><p>Pilih finishing global tujuan di atas.</p><?php endif; ?>
+                <?php else: ?><p>Pilih master finishing tujuan di atas.</p><?php endif; ?>
                 <?php if(!empty($local['global_finishing_id'])): ?>
                     <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#globalFinishingUnlinkModal">Lepaskan Hubungan</button>
                     <?php $modalStart('globalFinishingUnlinkModal','Lepaskan Hubungan Finishing','globalFinishingUnlinkForm','link'); ?>
@@ -193,7 +193,7 @@ $modalEnd=function($label)use($escape){ ?>
                 form.elements.global_id.value=item?.id || 0;
                 form.elements.name.value=item?.name || '';form.elements.category.value=item?.category ?? category;
                 form.elements.unit_type.value=unit(item?.unit_type || 'PCS');form.elements.track_stock.value=String(item?.track_stock ?? 1);
-                document.getElementById('globalFinishingDataModalTitle').textContent=item ? 'Edit Finishing Global' : 'Tambah Finishing Global';
+                document.getElementById('globalFinishingDataModalTitle').textContent=item ? 'Edit Master Finishing' : 'Tambah Master Finishing';
                 document.getElementById('finishingLinkedSummary').textContent=summary(id);
                 scope.hidden=!item;scope.querySelectorAll('input').forEach(input=>{input.disabled=!item;});updateScope();
             }else if(form.id==='globalFinishingPricesForm'){
