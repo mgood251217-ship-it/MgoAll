@@ -359,7 +359,7 @@ require_once '../config.php';
             </div>
         </div>
         <div class="right">
-            <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="" srcset="">
+            <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="" srcset="">
         </div>
     </div>
     <div class="visi-misi-container">
@@ -388,7 +388,7 @@ require_once '../config.php';
                         <li>Ut hendrerit semper vel class aptent taciti sociosqu.</li>
                         <li>Ad litora torquent per conubia nostra inceptos himenaeos.</li>
                     </ul>
-                    <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="" srcset="">
+                    <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="" srcset="">
                 </div>
             </div>
         </div>

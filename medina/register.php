@@ -215,7 +215,7 @@ require_once 'config.php';
 
         <!-- LEFT IMAGE -->
         <div class="register-image">
-            <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Pendaftaran Santri">
+            <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Pendaftaran Santri">
         </div>
 
         <!-- RIGHT FORM -->

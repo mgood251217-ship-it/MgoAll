@@ -38,10 +38,10 @@ require_once 'config.php';
                 <div class="swiper-slide">
 
                     <div class="card bg1 relative overflow-hidden">
-                        <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-30px] right-[-30px] w-[60%] " />
-                        <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-30px] left-[-30px] w-[60%]" />
+                        <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-30px] right-[-30px] w-[60%] " />
+                        <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-30px] left-[-30px] w-[60%]" />
                         <div class="card__image w-[80%] h-[80%] p-1 overflow-hidden relative z-10">
-                            <img src="https://medina.mgood.my.id/assets/img/people1.png" alt="takhosus sma smp al ashr al madani" loading="lazy" class="w-full object-cover" />
+                            <img src="https://medina.mgood.my.id/assets/img/people1.webp" alt="takhosus sma smp al ashr al madani" loading="lazy" class="w-full object-cover" />
                         </div>
 
                         <button class="card__content flex items-center flex-col -mt-12 bg4 w-[90%] p-2 rounded-xl relative z-10">
@@ -56,10 +56,10 @@ require_once 'config.php';
                 <div class="swiper-slide">
 
                     <div class="card bg2 overflow-hidden relative">
-                        <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute top-[-30px] right-[-30px]  w-[60%] rotate-90 " />
-                        <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-30px] left-[-30px] w-[60%] rotate-90" />
+                        <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute top-[-30px] right-[-30px]  w-[60%] rotate-90 " />
+                        <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-30px] left-[-30px] w-[60%] rotate-90" />
                         <div class="card__image w-[80%] h-[80%] p-1 overflow-hidden relative z-10">
-                            <img src="https://medina.mgood.my.id/assets/img/people2.png" alt="SMP Al Ashr Al Madani" loading="lazy" class="w-full object-cover" />
+                            <img src="https://medina.mgood.my.id/assets/img/people2.webp" alt="SMP Al Ashr Al Madani" loading="lazy" class="w-full object-cover" />
                         </div>
 
                         <button class="card__content flex items-center flex-col -mt-12 bg5 w-[90%] p-2 rounded-xl relative z-10">
@@ -75,11 +75,11 @@ require_once 'config.php';
                 <div class="swiper-slide">
 
                     <div class="card bg3 overflow-hidden relative">
-                        <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute top-[-30px] right-[-30px] w-[60%] " />
-                        <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-30px] left-[-30px] w-[60%] " />
+                        <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute top-[-30px] right-[-30px] w-[60%] " />
+                        <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-30px] left-[-30px] w-[60%] " />
 
                         <div class="card__image w-[80%] h-[80%] p-1 overflow-hidden relative z-10">
-                            <img src="https://medina.mgood.my.id/assets/img/people3.png" alt="SMA Al Ashr Al Madani" loading="lazy" class="w-full object-cover" />
+                            <img src="https://medina.mgood.my.id/assets/img/people3.webp" alt="SMA Al Ashr Al Madani" loading="lazy" class="w-full object-cover" />
                         </div>
 
                         <button class="card__content flex items-center flex-col -mt-12 bg6 w-[90%] p-2 rounded-xl relative z-10">
@@ -166,21 +166,21 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
         PP Medina Insan Qurani
         </p>
         <div class="media_grid grid-cols-2 lg:grid-cols-3 gap-2 p-10 hidden md:grid">
-            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
-            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
-            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
-            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
-            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
-            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
+            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
+            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
+            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
+            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
+            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
+            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg">
         </div>
 
         <swiper-container class="mySwiper w-[80%] h-full md:hidden mt-5" effect="cards" grab-cursor="true" autoplay-delay="2000" autoplay-disable-on-interaction="false">
-            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
-            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
-            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
-            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
-            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
-            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
+            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
+            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
+            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
+            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
+            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
+            <swiper-slide> <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="masjid pondok pesantren Medina Insan Qurani" class="rounded-lg w-full object-cover"></swiper-slide>
         </swiper-container>
     <button class="px-10 py-2 bg-old-blue text-body rounded-full mx-auto block mt-5">
             <a href="https://medina.mgood.my.id/indexes/fasilitas" class="text-xl">
@@ -264,8 +264,8 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
             <div class="title-extracurricular flex flex-col justify-center  z-10 absolute bottom-0 left-0 h-[40px] w-full text-center items-center sm:h-[60px]" style="background-color: #F48120;">
                 <h3 class="m-auto text-white">Badewa</h3>
             </div>
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
             </div>
         </swiper-slide>
             <swiper-slide style="background-color: #B1D136;" class=" overflow-hidden">
@@ -274,8 +274,8 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
             <div class="title-extracurricular flex flex-col justify-center  z-10 absolute bottom-0 left-0 h-[40px] w-full text-center items-center sm:h-[60px]" style="background-color: #51218E;">
                 <h3 class="m-auto text-white">Panahan</h3>
             </div>
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
             </div>
         </swiper-slide>
             <swiper-slide style="background-color: #51218E;" class=" overflow-hidden">
@@ -284,38 +284,38 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
             <div class="title-extracurricular flex flex-col justify-center  z-10 absolute bottom-0 left-0 h-[40px] w-full text-center items-center sm:h-[60px]" style="background-color: #B1D136;">
                 <h3 class="m-auto text-white">Marawis</h3>
             </div>
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
             </div>
         </swiper-slide>
             <swiper-slide style="background-color: #F48120;" class=" overflow-hidden">
             <div>
-            <img class="relative z-10 bg-cover h-[200px] w-full object-cover" src="https://medina.mgood.my.id/assets/img/futsal.png" alt="Futsal" loading="lazy">
+            <img class="relative z-10 bg-cover h-[200px] w-full object-cover" src="https://medina.mgood.my.id/assets/img/futsal.webp" alt="Futsal" loading="lazy">
             <div class="title-extracurricular flex flex-col justify-center  z-10 absolute bottom-0 left-0 h-[40px] w-full text-center items-center sm:h-[60px]" style="background-color: #77B341;">
                 <h3 class="m-auto text-white">Futsal</h3>
             </div>
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
             </div>
         </swiper-slide>
             <swiper-slide style="background-color: #FFBC00;" class=" overflow-hidden">
             <div>
-            <img class="relative z-10 bg-cover h-[200px] w-full object-cover" src="https://medina.mgood.my.id/assets/img/pramukanew.png" alt="Pramuka (Paskibra)" loading="lazy">
+            <img class="relative z-10 bg-cover h-[200px] w-full object-cover" src="https://medina.mgood.my.id/assets/img/pramukanew.webp" alt="Pramuka (Paskibra)" loading="lazy">
             <div class="title-extracurricular flex flex-col justify-center  z-10 absolute bottom-0 left-0 h-[40px] w-full text-center items-center sm:h-[60px]" style="background-color: #0397C9;">
                 <h3 class="m-auto text-white">Pramuka (Paskibra)</h3>
             </div>
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
             </div>
         </swiper-slide>
             <swiper-slide style="background-color: #0397C9;" class=" overflow-hidden">
             <div>
-            <img class="relative z-10 bg-cover h-[200px] w-full object-cover" src="https://medina.mgood.my.id/assets/img/hadrohnew.png" alt="Hadroh" loading="lazy">
+            <img class="relative z-10 bg-cover h-[200px] w-full object-cover" src="https://medina.mgood.my.id/assets/img/hadrohnew.webp" alt="Hadroh" loading="lazy">
             <div class="title-extracurricular flex flex-col justify-center  z-10 absolute bottom-0 left-0 h-[40px] w-full text-center items-center sm:h-[60px]" style="background-color: #FFBC00;">
                 <h3 class="m-auto text-white">Hadroh</h3>
             </div>
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
-            <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-25px] right-[-30px] w-[40%] " />
+            <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[10px] left-[-10px] w-[40%]" />
             </div>
         </swiper-slide>
         </swiper-container>
@@ -324,24 +324,24 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
                 <div class="card-extracurricular" effect="cards">
             <swiper-slide class="overflow-hidden bg1">
                 <div>
-                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/silat.png" alt="Bela Diri" loading="lazy">
+                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/silat.webp" alt="Bela Diri" loading="lazy">
                 <div class="title-extracurricular flex flex-col justify-center items-center z-10 absolute bottom-0 left-0 h-[50px] w-full text-center bg2">
                     <h3 class="m-auto text-white">Bela Diri</h3>
                 </div>
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
                 </div>
             </swiper-slide>
             </div>
                 <div class="card-extracurricular" effect="cards">
             <swiper-slide class="overflow-hidden bg2">
                 <div>
-                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/memanah1.png" alt="Panahan" loading="lazy">
+                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/memanah1.webp" alt="Panahan" loading="lazy">
                 <div class="title-extracurricular flex flex-col justify-center items-center z-10 absolute bottom-0 left-0 h-[50px] w-full text-center bg3">
                     <h3 class="m-auto text-white">Panahan</h3>
                 </div>
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
                 </div>
             </swiper-slide>
             </div>
@@ -352,44 +352,44 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
                 <div class="title-extracurricular flex flex-col justify-center items-center z-10 absolute bottom-0 left-0 h-[50px] w-full text-center bg4">
                     <h3 class="m-auto text-white">Marawis</h3>
                 </div>
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
                 </div>
             </swiper-slide>
             </div>
                 <div class="card-extracurricular" effect="cards">
             <swiper-slide class="overflow-hidden bg4">
                 <div>
-                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/futsal.png" alt="Futsal" loading="lazy">
+                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/futsal.webp" alt="Futsal" loading="lazy">
                 <div class="title-extracurricular flex flex-col justify-center items-center z-10 absolute bottom-0 left-0 h-[50px] w-full text-center bg5">
                     <h3 class="m-auto text-white">Futsal</h3>
                 </div>
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
                 </div>
             </swiper-slide>
             </div>
                 <div class="card-extracurricular" effect="cards">
             <swiper-slide class="overflow-hidden bg5">
                 <div>
-                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/pramukanew.png" alt="Pramuka (Paskibra)" loading="lazy">
+                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/pramukanew.webp" alt="Pramuka (Paskibra)" loading="lazy">
                 <div class="title-extracurricular flex flex-col justify-center items-center z-10 absolute bottom-0 left-0 h-[50px] w-full text-center bg6">
                     <h3 class="m-auto text-white">Pramuka (Paskibra)</h3>
                 </div>
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
                 </div>
             </swiper-slide>
             </div>
                 <div class="card-extracurricular" effect="cards">
             <swiper-slide class="overflow-hidden bg6">
                 <div>
-                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/hadrohnew.png" alt="Hadroh" loading="lazy">
+                <img class="relative z-10 h-[210px] bg-bottom w-full object-cover" src="https://medina.mgood.my.id/assets/img/hadrohnew.webp" alt="Hadroh" loading="lazy">
                 <div class="title-extracurricular flex flex-col justify-center items-center z-10 absolute bottom-0 left-0 h-[50px] w-full text-center bg1">
                     <h3 class="m-auto text-white">Hadroh</h3>
                 </div>
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
-                <img src="https://medina.mgood.my.id/assets/img/bintang.png" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="al ashr al madani" class="bg-cover absolute top-[-70px] right-[-70px] w-[50%] " />
+                <img src="https://medina.mgood.my.id/assets/img/bintang.webp" alt="" class="bg-cover absolute bottom-[-40px] left-[-30px] w-[50%]" />
                 </div>
             </swiper-slide>
             </div>
@@ -412,7 +412,7 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
                 <div class="swiper-wrapper">
                     <div class="swiper-slide mb-10">
                         <div class="w-[85%] mx-auto rounded-lg overflow-hidden shadow-lg h-80 bg-white">
-                            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Kajian Rutinan" class="w-full h-48 object-cover" />
+                            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Kajian Rutinan" class="w-full h-48 object-cover" />
                             <div class="p-5">
                                 <h3 class="font-bold text-2xl truncate">Kajian Rutinan</h3>
                                 <p class="text-base line-clamp-2">
@@ -423,7 +423,7 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
                     </div>
                     <div class="swiper-slide mb-10">
                         <div class="w-[85%] mx-auto rounded-lg overflow-hidden shadow-lg h-80 bg-white">
-                            <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Pemeriksaan Barang" class="w-full h-48 object-cover" />
+                            <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Pemeriksaan Barang" class="w-full h-48 object-cover" />
                             <div class="p-5">
                                 <h3 class="font-bold text-2xl truncate">Pemeriksaan Barang</h3>
                                 <p class="text-base line-clamp-2">
@@ -447,7 +447,7 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
         <div id="container-berita">
             <div class="mt-10 sm:flex sm:flex-row sm:flex-wrap sm:justify-center sm:gap-10">
                 <div class="rounded-lg overflow-hidden sm:shadow-lg hidden sm:w-80 sm:block lg:w-[350px] h-80 bg-white">
-                    <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Kajian Rutinan" class="w-full h-48 object-cover" />
+                    <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Kajian Rutinan" class="w-full h-48 object-cover" />
                     <div class="p-5">
                         <h3 class="font-bold text-2xl truncate">Kajian Rutinan</h3>
                         <p class="text-base line-clamp-2">
@@ -456,7 +456,7 @@ Pesantren ini mengintegrasikan program tahfidz dengan pendidikan diniyah dan pem
                     </div>
                 </div>
                 <div class="rounded-lg overflow-hidden sm:shadow-lg hidden sm:w-80 sm:block lg:w-[350px] h-80 bg-white">
-                    <img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Pemeriksaan Barang" class="w-full h-48 object-cover" />
+                    <img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Pemeriksaan Barang" class="w-full h-48 object-cover" />
                     <div class="p-5">
                         <h3 class="font-bold text-2xl truncate">Pemeriksaan Barang</h3>
                         <p class="text-base line-clamp-2">

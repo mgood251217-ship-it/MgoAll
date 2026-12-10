@@ -541,11 +541,11 @@ $galleryImage = [
         
         <div class="swiper fasilitasSwiper">
             <div class="swiper-wrapper">
-                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Fasilitas"></div>
-                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Fasilitas"></div>
-                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Fasilitas"></div>
-                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Fasilitas"></div>
-                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.jpg" alt="Fasilitas"></div>
+                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Fasilitas"></div>
+                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Fasilitas"></div>
+                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Fasilitas"></div>
+                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Fasilitas"></div>
+                <div class="swiper-slide fasilitas-slide"><img src="<?= BASE_URL ?>/assets/img/masjid.webp" alt="Fasilitas"></div>
             </div>
             <div class="swiper-button-next"></div>
             <div class="swiper-button-prev"></div>
@@ -576,7 +576,7 @@ $galleryImage = [
     <div class="section-container">
         <div class="card-horizontal">
             <div class="img-box">
-                <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Gambar About Us">
+                <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Gambar About Us">
             </div>
             <div class="card-content">
                 <span class="button-title">About Us</span>
@@ -590,7 +590,7 @@ $galleryImage = [
     <div class="section-container">
         <div class="card-horizontal">
             <div class="img-box">
-                <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Gambar Fasilitas">
+                <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Gambar Fasilitas">
             </div>
             <div class="card-content">
                 <span class="button-title">Keunggulan</span>
@@ -612,7 +612,7 @@ $galleryImage = [
     <div class="section-container">
         <div class="card-horizontal reverse">
             <div class="img-box">
-                <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Gambar About Us">
+                <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Gambar About Us">
             </div>
             <div class="card-content">
                 <span class="button-title">Visi Misi</span>
@@ -636,7 +636,7 @@ $galleryImage = [
                     <div class="review-item">
                         <div class="review-item-header">
                             <div class="header-profile">
-                                <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Profile">
+                                <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Profile">
                                 <div class="name-rating">
                                     <p>Wali Santri <?= $i ?></p>
                                     <span class="rating">⭐⭐⭐⭐⭐</span>
@@ -675,7 +675,7 @@ $galleryImage = [
         
         <div class="article-container">
             <div class="left-article">
-                <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Berita Utama">
+                <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Berita Utama">
             </div>
             <div class="right-article">
                 <?php for($i=0; $i<3; $i++): ?>

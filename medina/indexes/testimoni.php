@@ -218,7 +218,7 @@ require_once '../config.php';
             <div class="review-item">
                 <div class="review-item-header">
                     <div class="header-profile">
-                        <img src="<?= BASE_URL ?>/assets/img/orang.png">
+                        <img src="<?= BASE_URL ?>/assets/img/orang.webp">
                         <div class="name-rating">
                             <p>Viki Review 1</p>
                             <span class="rating">⭐⭐⭐⭐⭐</span>
@@ -236,7 +236,7 @@ require_once '../config.php';
             <div class="review-item">
                 <div class="review-item-header">
                     <div class="header-profile">
-                        <img src="<?= BASE_URL ?>/assets/img/orang.png">
+                        <img src="<?= BASE_URL ?>/assets/img/orang.webp">
                         <div class="name-rating">
                             <p>Viki Review 2</p>
                             <span class="rating">⭐⭐⭐⭐⭐</span>
@@ -254,7 +254,7 @@ require_once '../config.php';
             <div class="review-item">
                 <div class="review-item-header">
                     <div class="header-profile">
-                        <img src="<?= BASE_URL ?>/assets/img/orang.png">
+                        <img src="<?= BASE_URL ?>/assets/img/orang.webp">
                         <div class="name-rating">
                             <p>Viki Review 3</p>
                             <span class="rating">⭐⭐⭐⭐⭐</span>
@@ -272,7 +272,7 @@ require_once '../config.php';
             <div class="review-item">
                 <div class="review-item-header">
                     <div class="header-profile">
-                        <img src="<?= BASE_URL ?>/assets/img/orang.png">
+                        <img src="<?= BASE_URL ?>/assets/img/orang.webp">
                         <div class="name-rating">
                             <p>Viki Review 4</p>
                             <span class="rating">⭐⭐⭐⭐⭐</span>
@@ -290,7 +290,7 @@ require_once '../config.php';
             <div class="review-item">
                 <div class="review-item-header">
                     <div class="header-profile">
-                        <img src="<?= BASE_URL ?>/assets/img/orang.png">
+                        <img src="<?= BASE_URL ?>/assets/img/orang.webp">
                         <div class="name-rating">
                             <p>Viki Review 2</p>
                             <span class="rating">⭐⭐⭐⭐⭐</span>

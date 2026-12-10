@@ -210,7 +210,7 @@ require_once '../config.php';
         <div class="award-grid">
             <?php for($i=1;$i<=15;$i++): ?>
                 <div class="award-item">
-                    <img src="<?= BASE_URL ?>/assets/img/orang.png" alt="Penghargaan">
+                    <img src="<?= BASE_URL ?>/assets/img/orang.webp" alt="Penghargaan">
                 </div>
             <?php endfor; ?>
         </div>

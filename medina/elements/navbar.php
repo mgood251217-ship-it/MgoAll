@@ -187,7 +187,7 @@
 </style>
 <nav class="navigation">
     <div class="logo">
-        <img src="<?= BASE_URL ?>/assets/img/medina.png">
+        <img src="<?= BASE_URL ?>/assets/img/medina.webp">
     </div>
 
     <div class="hamburger" onclick="toggleMenu()">☰</div>

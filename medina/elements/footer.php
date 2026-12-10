@@ -230,7 +230,7 @@
 <footer>
     <div class="footer-up">
         <div class="left">
-            <img class="logo-icon" src="<?=  BASE_URL; ?>/assets/img/medina.png" alt="Medina Insan Qur'ani">
+            <img class="logo-icon" src="<?=  BASE_URL; ?>/assets/img/medina.webp" alt="Medina Insan Qur'ani">
             <div class="address">
                 <img class="address-icon icon" src="<?=  BASE_URL; ?>/assets/svg/address.svg">
                 <div class="address-text">
