@@ -8,7 +8,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 $data = CenterApi::get('/drive/status');
 ?>
-<div class="page-header"><h2>Google Drive ? File Maklun</h2></div>
+<div class="page-header"><h2>Google Drive - File Maklun <small class="badge-pill bg-warning-light">Beta</small></h2></div>
+<p>File Maklun masih dalam tahap percobaan publik.</p>
 <p><?= $data['connected'] ? 'Akun Drive pusat sudah dihubungkan.' : 'Hubungkan akun Google Drive pusat untuk menyimpan lampiran order.' ?></p>
 <p>Authorized redirect URI di Google Cloud Console:</p>
 <code><?= htmlspecialchars($data['redirect_uri'], ENT_QUOTES, 'UTF-8') ?></code>
