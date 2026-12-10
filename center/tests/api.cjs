@@ -94,6 +94,25 @@ async function port() {
         if (endpoint.endsWith('/auth/logout')) { sessionActive = false; return reply([]); }
         const store = { store_id: 8, name: 'Toko', administrator: 'ALL', address: 'Alamat', branch: 'Pusat',
             nomor: '0800', email: 'test@example.test', owner_id: 1, owner_name: 'Manager', total_karyawan: 1 };
+        if (req.method === 'GET' && endpoint === '/api/center/global-stock-masters') {
+            const query = new URL(req.url, 'http://localhost').searchParams;
+            const tab = query.get('tab') || 'master';
+            const master = { id: 42, category_id: 10, category_name: 'Laser', name: 'AP260gr',
+                variant: 'A3+', unit_type: 'PCS', price: 1000, linked_count: 1 };
+            const unlinked = { ...master, id: 43, name: 'HVS', linked_count: 0 };
+            const local = { id: 17, global_stock_category_id: 15, category_name: 'Laser', name: 'AP260gr',
+                variant: 'A3+', unit_type: 'PCS', global_stock_master_id: 42 };
+            return reply({ ready: true, tab, store: 8, category: 0, search: '',
+                categories: [{ id: 10, name: 'Laser' }], stores: [store], items: [master, unlinked],
+                options: [master, unlinked], selected: null, local: null,
+                localItems: tab === 'links' ? [local] : [],
+                groups: { 10: { name: 'Laser', products: [
+                    { name: master.name, rows: [master] }, { name: unlinked.name, rows: [unlinked] }
+                ] } },
+                localGroups: tab === 'links' ? { 15: { name: 'Laser', products: [
+                    { name: local.name, rows: [local] }
+                ] } } : {} });
+        }
         const user = { user_id: 1, name: 'Pegawai', username: 'test', role: 'MANAGER', initial: 'T',
             picture: '', production_sections: [], store_id: 8, store_name: 'Toko', order_count: 1 };
         const order = { order_id: 101, store_id: 8, total: 10000, nomorator: '000101', customer_name: 'Customer API',
@@ -185,6 +204,19 @@ async function port() {
     const before = sessionReads;
     assert((await request('/dashboard')).text.includes('Rp 10.000'));
     assert.equal(sessionReads - before, 1, 'Session lookup reused inside one render');
+    for (const tab of ['master', 'links']) {
+        const page = await request('/global-stock-masters?tab=' + tab + '&store_id=8');
+        assert.equal(page.status, 200, 'Master Stok Opname must render populated ' + tab + ' tab');
+        assert(page.text.includes('AP260gr'), 'Master rows rendered from API data');
+        if (tab === 'links') {
+            assert(page.text.includes('AP260gr (A3+) / PCS'), 'Linked stock labels rendered');
+            assert(page.text.includes('HVS (A3+) / PCS'), 'Unlinked masters available in provision form');
+        }
+        assert(page.text.includes('name="center_csrf"'), 'Stock master forms retain CSRF protection');
+        for (const match of page.text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+            if (match[1].trim()) new vm.Script(match[1], { filename: 'global-stock-masters.js' });
+        }
+    }
     assert((await request('/login-activity')).text.includes('Aktivitas Login'));
     assert((await request('/administrator-access?administrator_id=2')).text.includes('Simpan Akses'));
     const accessPage = await request('/administrator-access?administrator_id=2');
