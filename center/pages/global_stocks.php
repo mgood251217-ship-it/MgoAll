@@ -262,20 +262,27 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         const message = document.getElementById('stockMasterLinkMessage');
         const normalize = value => value.trim().replace(/\s+/g, ' ').toUpperCase();
         const label = item => item.name + (item.variant ? ' (' + item.variant + ')' : '') + ' / ' + item.unit_type;
-        let source = null; let available = [];
+        let source = null; let occupied = new Set();
+        const unavailable = item => occupied.has(Number(item.id)) ? 'sudah dipakai di cabang ini'
+            : normalize(item.unit_type) !== normalize(source.unit_type) ? 'satuan berbeda' : '';
         const preview = () => {
-            const selected = available.find(item => String(item.id) === target.value);
-            const valid = target.value === '0' || (selected && normalize(selected.unit_type) === normalize(source.unit_type));
+            const selected = data.options.find(item => String(item.id) === target.value);
+            const valid = target.value === '0' || (selected && !unavailable(selected));
             submit.disabled = !valid || target.value === String(source.master_id);
             message.textContent = target.value === '0' ? 'Hubungan dengan master stok opname akan dilepaskan.'
                 : selected ? 'Master tujuan: ' + label(selected)
-                : 'Pilih master stok opname dengan satuan yang sama. Master yang sudah dipakai barang lain di toko ini tidak ditampilkan.';
+                : 'Pilih master dengan satuan yang sama. Jika master sudah dipakai barang lain, gabungkan barang melalui Migrasi di Stok Opname.';
         };
         const fillTargets = (selected = '') => {
             target.replaceChildren(new Option('Pilih master stok opname', ''));
             if (source.master_id) target.add(new Option('Lepaskan hubungan', '0'));
-            for (const item of available) {
-                if (!category.value || category.value === '0' || String(item.category_id) === category.value) target.add(new Option((category.value === '0' ? item.category_name + ' / ' : '') + label(item), item.id));
+            for (const item of data.options) {
+                if (!category.value || category.value === '0' || String(item.category_id) === category.value) {
+                    const reason = unavailable(item);
+                    const option = new Option((category.value === '0' ? item.category_name + ' / ' : '') + label(item) + (reason ? ' (' + reason + ')' : ''), item.id);
+                    option.disabled = !!reason;
+                    target.add(option);
+                }
             }
             target.value = selected;
             preview();
@@ -285,12 +292,11 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             form.elements.local_id.value = source.id;
             form.elements.expected_master_id.value = source.master_id;
             document.getElementById('stockMasterLinkSource').textContent = label(source);
-            const occupied = new Set(Object.values(data.links).filter(link => Number(link.stock_id) !== source.id).map(link => Number(link.reference_id)));
-            available = data.options.filter(item => (normalize(item.unit_type) === normalize(source.unit_type) || Number(item.id) === source.master_id) && !occupied.has(Number(item.id)));
-            const categories = new Map(available.map(item => [String(item.category_id), item.category_name]));
+            occupied = new Set(Object.values(data.links).filter(link => Number(link.stock_id) !== Number(source.id)).map(link => Number(link.reference_id)));
+            const categories = new Map(data.options.map(item => [String(item.category_id), item.category_name]));
             category.replaceChildren(new Option('Semua kategori', '0'));
             for (const [id, name] of categories) category.add(new Option(name, id));
-            const current = available.find(item => Number(item.id) === source.master_id);
+            const current = data.options.find(item => Number(item.id) === source.master_id);
             const matching = [...categories].filter(([, name]) => normalize(name) === normalize(source.category_name));
             category.value = current ? String(current.category_id) : matching.length === 1 ? matching[0][0] : '0';
             fillTargets(current ? String(current.id) : '');

@@ -213,17 +213,23 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
                 target.replaceChildren(new Option('Pilih barang master', ''));
                 target.disabled = !local; submit.disabled = !local;
                 form.elements.expected_master_id.value = local?.global_stock_master_id || 0;
-                message.textContent = local ? 'Pilih barang master dengan satuan yang sama.' : 'Pilih barang cabang terlebih dahulu.';
+                message.textContent = local ? 'Pilih master dengan satuan yang sama. Jika master sudah dipakai barang lain, gabungkan barang melalui Migrasi di Stok Opname.' : 'Pilih barang cabang terlebih dahulu.';
                 if (!local) return;
                 target.add(new Option('Belum terhubung / lepaskan hubungan', '0'));
                 const occupied = new Set(Object.values(localItems).filter(row => String(row.id) !== String(local.id) && row.global_stock_master_id).map(row => String(row.global_stock_master_id)));
-                Object.values(items).filter(item => unit(item.unit_type) === unit(local.unit_type) && !occupied.has(String(item.id))).forEach(item => target.add(new Option(item.category_name + ' / ' + label(item), item.id)));
+                Object.values(items).forEach(item => {
+                    const reason = occupied.has(String(item.id)) ? 'sudah dipakai di cabang ini'
+                        : unit(item.unit_type) !== unit(local.unit_type) ? 'satuan berbeda' : '';
+                    const option = new Option(item.category_name + ' / ' + label(item) + (reason ? ' (' + reason + ')' : ''), item.id);
+                    option.disabled = !!reason;
+                    target.add(option);
+                });
                 target.value = String(local.global_stock_master_id || 0);
                 if (!target.value) message.textContent = 'Hubungan lama tidak tersedia. Pilih barang master pengganti atau lepaskan hubungan.';
-                submit.disabled = !target.value;
+                submit.disabled = !target.value || target.selectedOptions[0]?.disabled;
             };
             source.addEventListener('change', updateTarget);
-            target.addEventListener('change', () => { submit.disabled = !target.value; });
+            target.addEventListener('change', () => { submit.disabled = !target.value || target.selectedOptions[0]?.disabled; });
             let initialId = <?= (int)($data['local']['id'] ?? 0) ?>;
             linkModal.addEventListener('show.bs.modal', event => {
                 form.reset(); resetSubmit(form);

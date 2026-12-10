@@ -26,6 +26,51 @@ async function port() {
 }
 
 (async () => {
+    // Jalankan kode modal asli: master yang sudah dipakai tetap terlihat beserta alasannya.
+    const stockPage = await fs.readFile(path.join(center, 'pages/global_stocks.php'), 'utf8');
+    const modalCode = stockPage.slice(stockPage.indexOf("    const masterModal ="), stockPage.indexOf("    const itemForm ="));
+    class Option {
+        constructor(text, value) { this.text = text; this.value = String(value); this.disabled = false; }
+    }
+    const element = () => ({
+        options: [], listeners: {}, value: '',
+        add(option) { this.options.push(option); },
+        replaceChildren(...options) { this.options = options; this.value = options[0]?.value || ''; },
+        addEventListener(name, handler) { this.listeners[name] = handler; }
+    });
+    const nodes = Object.fromEntries(['stockMasterLinkModal', 'stockMasterLinkCategory', 'stockMasterLinkTarget',
+        'stockMasterLinkSubmit', 'stockMasterLinkMessage', 'stockMasterLinkSource'].map(id => [id, element()]));
+    nodes.stockMasterLinkForm = { elements: { local_id: {}, expected_master_id: {} } };
+    const masters = [
+        { id: 1, name: 'AP260gr', category_id: 10, category_name: 'Laser', unit_type: 'PCS' },
+        { id: 2, name: 'HVS', category_id: 10, category_name: 'Laser', unit_type: 'PCS' },
+        { id: 3, name: 'PVC ID CARD', category_id: 10, category_name: 'Laser', unit_type: 'PCS' },
+        { id: 4, name: 'KERTAS', category_id: 10, category_name: 'Laser', unit_type: 'RIM' },
+        { id: 5, name: 'FX250', category_id: 20, category_name: 'Outdoor', unit_type: 'ROLL' }
+    ];
+    nodes.stockMasterLinkData = { textContent: JSON.stringify({ options: masters,
+        links: { 18: { stock_id: 18, reference_id: 1 } } }) };
+    new vm.Script(modalCode).runInNewContext({ document: { getElementById: id => nodes[id] }, Option });
+    const openLink = source => nodes.stockMasterLinkModal.listeners['show.bs.modal']({
+        relatedTarget: { dataset: { linkStock: JSON.stringify(source) } }
+    });
+    openLink({ id: 17, name: 'AP260gr', category_name: 'Laser', unit_type: 'PCS', master_id: 0 });
+    const target = nodes.stockMasterLinkTarget, category = nodes.stockMasterLinkCategory;
+    assert.equal(category.value, '10');
+    assert.equal(target.options.length, 5, 'All four Laser masters must be visible');
+    assert(target.options.find(option => option.value === '1').text.includes('sudah dipakai'));
+    assert(target.options.find(option => option.value === '1').disabled);
+    assert(target.options.find(option => option.value === '4').text.includes('satuan berbeda'));
+    assert(target.options.find(option => option.value === '4').disabled);
+    target.value = '2'; target.listeners.change();
+    assert.equal(nodes.stockMasterLinkSubmit.disabled, false);
+    target.value = '1'; target.listeners.change();
+    assert.equal(nodes.stockMasterLinkSubmit.disabled, true);
+    category.value = '20'; category.listeners.change();
+    assert(target.options.some(option => option.value === '5'), 'Categories with different units remain visible');
+    openLink({ id: 18, name: 'AP260gr', category_name: 'Laser', unit_type: 'pcs ', master_id: 1 });
+    assert.equal(target.value, '1');
+    assert.equal(target.options.find(option => option.value === '1').disabled, false, 'Current item must not occupy itself');
     api = http.createServer(async (req, res) => {
         let raw = '';
         for await (const chunk of req) raw += chunk;
