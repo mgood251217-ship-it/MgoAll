@@ -34,7 +34,7 @@ function handleCenterCatalogAction($action) {
         'package_price'=>'package-prices','product_bundle'=>'package-prices','laser_conversion'=>'laser-conversions',
         'price_tiers'=>'price-tiers','promotion'=>'promotions'] as $key=>$target) if (strpos($action,$key)!==false) { $page=$target; break; }
     if (($input['return_to'] ?? '') === 'products' || ($input['return_variant_page'] ?? '') === '1') $page = ($input['return_variant_page'] ?? '') === '1' ? 'product-variants' : 'products';
-    if (($input['return_to'] ?? '') === 'global-stocks') $page='global-stocks';
+    if (in_array($input['return_to'] ?? '', ['global-stocks', 'stock_opname'], true)) $page='global-stocks';
     $filters = is_array($input['return_filters'] ?? null) ? $input['return_filters'] : [];
     foreach (['store_id','category_id','search','limit','page','product_id','product_variant_id','global_id','global_category','local_category','finishing_id','tab','month'] as $key) {
         $value = $input['return_'.$key] ?? $values[$key] ?? null;

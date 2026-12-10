@@ -179,6 +179,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
     (() => {
         const items = <?= json_encode($byId, $jsonFlags) ?>;
         const localItems = <?= json_encode(array_column($data['localItems'], null, 'id'), $jsonFlags) ?>;
+        const unit = value => value.trim().toUpperCase();
         const label = item => `${item.name}${item.variant ? ' (' + item.variant + ')' : ''} / ${item.unit_type}`;
         const resetSubmit = form => { delete form.dataset.busy; form.querySelector('[type="submit"]').disabled = false; };
         const itemModal = document.getElementById('stockMasterItemModal');
@@ -216,7 +217,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
                 if (!local) return;
                 target.add(new Option('Belum terhubung / lepaskan hubungan', '0'));
                 const occupied = new Set(Object.values(localItems).filter(row => String(row.id) !== String(local.id) && row.global_stock_master_id).map(row => String(row.global_stock_master_id)));
-                Object.values(items).filter(item => item.unit_type === local.unit_type && !occupied.has(String(item.id))).forEach(item => target.add(new Option(item.category_name + ' / ' + label(item), item.id)));
+                Object.values(items).filter(item => unit(item.unit_type) === unit(local.unit_type) && !occupied.has(String(item.id))).forEach(item => target.add(new Option(item.category_name + ' / ' + label(item), item.id)));
                 target.value = String(local.global_stock_master_id || 0);
                 if (!target.value) message.textContent = 'Hubungan lama tidak tersedia. Pilih barang master pengganti atau lepaskan hubungan.';
                 submit.disabled = !target.value;

@@ -12,7 +12,7 @@ const php = process.env.MGO_TEST_PHP || 'C:/xampp/php/php.exe';
 const center = path.resolve(__dirname, '..');
 let child, api, router;
 const managementCalls = [];
-let sessionActive = false, unavailable = false, corrupt = false;
+let sessionActive = false, unavailable = false, corrupt = false, stockLinkFailure = false;
 let helpWrites = 0, permissionWrites = 0, sessionReads = 0;
 const administrator = { administrator_id: 1, username: 'test-center', name: 'Test', access: 'ALL' };
 const token = 'test-center-token-server-side';
@@ -61,6 +61,8 @@ async function port() {
         if (req.method === 'POST' && !/\/auth\//.test(endpoint) && !/\/helpdesk\//.test(endpoint)
             && !endpoint.endsWith('/administrator-access')) {
             managementCalls.push({ endpoint, body, multipart });
+            if (stockLinkFailure && endpoint.endsWith('/global-stock-masters'))
+                return reply(null, false, 400, 'Hubungan barang sudah berubah. Muat ulang halaman.');
             return reply({ url: 'mgodesktop://login?ticket=test-ticket', cache_updated: true, total: 10000 });
         }
         if (endpoint === '/api/center/users') return reply({ groupedUsers: { Toko: [user] }, deletedUsers: [],
@@ -222,6 +224,35 @@ async function port() {
         assert.equal(managementCalls.at(-1).endpoint, endpoint, action);
         if (action === 'maklun') assert.equal(managementCalls.at(-1).body.store_id, '14');
     }
+    const stockLink = { center_csrf: managementCsrf, command: 'link', store_id: '8',
+        local_id: '17', master_id: '42', expected_master_id: '0', return_to: 'stock_opname',
+        return_store_id: '8', return_month: '2026-12', return_category_id: '15',
+        return_search: 'FX 250', return_tab: 'stok' };
+    for (const returnTo of ['stock_opname', 'global-stocks']) {
+        for (const failed of [false, true]) {
+            stockLinkFailure = failed;
+            const result = await request('/action?action=save_stock_master', { ...stockLink, return_to: returnTo });
+            assert.equal(result.status, 303);
+            const destination = new URL(result.location, base);
+            assert.equal(destination.pathname, '/global-stocks', 'Stock link must return to its source page');
+            assert.deepEqual(Object.fromEntries(destination.searchParams), {
+                store_id: '8', category_id: '15', search: 'FX 250', tab: 'stok', month: '2026-12'
+            });
+            assert.equal(managementCalls.at(-1).endpoint, '/api/center/global-stock-masters');
+            assert.equal(managementCalls.at(-1).body.local_id, '17');
+            assert.equal(managementCalls.at(-1).body.master_id, '42');
+        }
+    }
+    stockLinkFailure = false;
+    const masterLink = await request('/action?action=save_stock_master', {
+        center_csrf: managementCsrf, command: 'link', store_id: '8', local_id: '17',
+        master_id: '42', expected_master_id: '0', return_tab: 'links', return_category_id: '7'
+    });
+    assert.equal(masterLink.status, 303);
+    const masterDestination = new URL(masterLink.location, base);
+    assert.equal(masterDestination.pathname, '/global-stock-masters');
+    assert.equal(masterDestination.searchParams.get('tab'), 'links');
+    assert.equal(masterDestination.searchParams.get('category_id'), '7');
     const upload = new FormData();
     upload.set('center_csrf', managementCsrf); upload.set('store_id', '8'); upload.set('name', 'Foto');
     upload.set('picture', new Blob([Buffer.from([137,80,78,71,13,10,26,10])], {type: 'image/png'}), 'foto.png');

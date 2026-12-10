@@ -265,7 +265,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         let source = null; let available = [];
         const preview = () => {
             const selected = available.find(item => String(item.id) === target.value);
-            const valid = target.value === '0' || (selected && selected.unit_type === source.unit_type);
+            const valid = target.value === '0' || (selected && normalize(selected.unit_type) === normalize(source.unit_type));
             submit.disabled = !valid || target.value === String(source.master_id);
             message.textContent = target.value === '0' ? 'Hubungan dengan master stok opname akan dilepaskan.'
                 : selected ? 'Master tujuan: ' + label(selected)
@@ -286,7 +286,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
             form.elements.expected_master_id.value = source.master_id;
             document.getElementById('stockMasterLinkSource').textContent = label(source);
             const occupied = new Set(Object.values(data.links).filter(link => Number(link.stock_id) !== source.id).map(link => Number(link.reference_id)));
-            available = data.options.filter(item => (item.unit_type === source.unit_type || Number(item.id) === source.master_id) && !occupied.has(Number(item.id)));
+            available = data.options.filter(item => (normalize(item.unit_type) === normalize(source.unit_type) || Number(item.id) === source.master_id) && !occupied.has(Number(item.id)));
             const categories = new Map(available.map(item => [String(item.category_id), item.category_name]));
             category.replaceChildren(new Option('Semua kategori', '0'));
             for (const [id, name] of categories) category.add(new Option(name, id));
