@@ -420,7 +420,7 @@ $categories = $productModel->getCategoryByStoreId($store_id);
     
   </div>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="<?= BASE_URL ?>/assets/js/jquery-3.7.1.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
   <script>
 
 document.addEventListener('DOMContentLoaded', function () {

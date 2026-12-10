@@ -44,10 +44,10 @@ $resultStores = $storeModel->getStoreForMaklun($store_id);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Nota Order</title>
     <?php include __DIR__ . '/../header.php'; ?>
-    <script src="<?= BASE_URL ?>/assets/js/jquery-3.7.1.min.js"></script>
-      <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/select2.min.css">
-    <script src="<?= BASE_URL ?>/assets/js/select2.min.js"></script>
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/select2-bootstrap4.min.css">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ttskch/select2-bootstrap4-theme@1.3.1/dist/select2-bootstrap4.min.css">
     <script>
         const store_id = <?= (int) $store_id ?>;
         const categoriesList = <?= json_encode($categories) ?>;

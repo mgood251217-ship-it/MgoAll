@@ -13,7 +13,7 @@ ini_set('display_errors', 1);
   <link rel="icon" href="/assets/img/title_icon.webp" type="image/png">
   
   <!-- Bootstrap -->
-  <link href="/admin/assets/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
 
     body {

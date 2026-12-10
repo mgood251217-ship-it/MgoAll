@@ -73,7 +73,7 @@ if (strpos($userAgent, 'Mobile') !== false) {
   </div>
 </nav>
 
-<script src="<?= BASE_URL ?>/assets/js/sweetalert2@11.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.22/dist/sweetalert2.all.min.js"></script>
 <script>
 
 document.getElementById("btnLogoout").addEventListener('click', function (){
