@@ -25,6 +25,7 @@ $hidden = function ($command) use ($escape, $filters) {
     foreach ($filters as $key => $value) echo '<input type="hidden" name="return_' . $key . '" value="' . $escape($value) . '">';
 };
 $byId = array_column($data['items'], null, 'id');
+$byCategory = array_column($data['categories'], null, 'id');
 $occupiedMasters = array_column($data['localItems'], 'global_stock_master_id');
 $units = array_values(array_unique(array_merge(['PCS', 'ROLL', 'LEMBAR', 'RIM', 'SET', 'PAK', 'BOX', 'BOTOL', 'KG', 'GRAM', 'M', 'CM', 'LITER', 'ML'], array_column($data['items'], 'unit_type'))));
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
@@ -51,7 +52,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
     <div class="d-flex flex-wrap gap-2 mb-3">
         <?php if ($data['tab'] === 'master'): ?>
             <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterItemModal" data-stock-item="0">Tambah Barang</button>
-            <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterCategoryModal">Tambah Kategori</button>
+            <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterCategoryModal">Kelola Kategori</button>
             <?php else: ?>
                 <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal">Atur Hubungan</button>
                 <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterProvideModal">Tambah Barang ke Toko Ini</button>
@@ -142,12 +143,49 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
         </div>
     </div>
     <div class="modal fade" id="stockMasterCategoryModal" tabindex="-1" aria-labelledby="stockMasterCategoryTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content modal-content-custom">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterCategoryTitle">Kelola Kategori Master</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom">
+                    <form method="post" action="<?= $escape($action) ?>" id="stockMasterCategoryAddForm">
+                        <?php $hidden('category'); ?>
+                        <label for="masterNewCategory" class="form-label-custom">Tambah Kategori</label>
+                        <div class="d-flex gap-2"><input id="masterNewCategory" name="name" class="form-control-custom" maxlength="255" required><button type="submit" class="btn-primary-custom">Tambah</button></div>
+                    </form>
+                    <hr>
+                    <div class="d-flex flex-column gap-2">
+                        <?php foreach ($data['categories'] as $category): ?>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span><?= $escape($category['name']) ?></span>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#stockMasterCategoryEditModal" data-stock-category="<?= (int)$category['id'] ?>">Edit</button>
+                                    <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#stockMasterCategoryDeleteModal" data-stock-category="<?= (int)$category['id'] ?>">Hapus</button>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="stockMasterCategoryEditModal" tabindex="-1" aria-labelledby="stockMasterCategoryEditTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom">
-                <?php $hidden('category'); ?>
-                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterCategoryTitle">Tambah Kategori Master</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
-                <div class="modal-body modal-body-custom"><label for="masterNewCategory" class="form-label-custom">Nama Kategori</label><input id="masterNewCategory" name="name" class="form-control-custom" maxlength="255" required></div>
-                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Tambah</button></div>
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="stockMasterCategoryEditForm">
+                <?php $hidden('category'); ?><input type="hidden" name="id">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterCategoryEditTitle">Edit Kategori Master</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom"><label for="masterEditCategory" class="form-label-custom">Nama Kategori</label><input id="masterEditCategory" name="name" class="form-control-custom" maxlength="255" required></div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Simpan</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="modal fade" id="stockMasterCategoryDeleteModal" tabindex="-1" aria-labelledby="stockMasterCategoryDeleteTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="stockMasterCategoryDeleteForm">
+                <?php $hidden('category'); ?><input type="hidden" name="id"><input type="hidden" name="delete" value="1">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterCategoryDeleteTitle">Hapus Kategori Master</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom"><p id="stockMasterCategoryDeleteMessage" class="mb-0"></p></div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn btn-danger">Hapus</button></div>
             </form>
         </div>
     </div>
@@ -220,6 +258,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
     <script>
     (() => {
         const items = <?= json_encode($byId, $jsonFlags) ?>;
+        const categories = <?= json_encode($byCategory, $jsonFlags) ?>;
         const localItems = <?= json_encode(array_column($data['localItems'], null, 'id'), $jsonFlags) ?>;
         const unit = value => value.trim().toUpperCase();
         const label = item => `${item.name}${item.variant ? ' (' + item.variant + ')' : ''} / ${item.unit_type}`;
@@ -241,6 +280,24 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
             delete form.dataset.busy;
             form.querySelectorAll('[type="submit"]').forEach(button => { button.disabled = false; });
         };
+        const categoryEditModal = document.getElementById('stockMasterCategoryEditModal');
+        categoryEditModal?.addEventListener('show.bs.modal', event => {
+            const form = document.getElementById('stockMasterCategoryEditForm');
+            const category = categories[event.relatedTarget?.dataset.stockCategory];
+            form.reset(); resetSubmit(form);
+            form.elements.id.value = category?.id || 0;
+            form.elements.name.value = category?.name || '';
+        });
+        const categoryDeleteModal = document.getElementById('stockMasterCategoryDeleteModal');
+        categoryDeleteModal?.addEventListener('show.bs.modal', event => {
+            const form = document.getElementById('stockMasterCategoryDeleteForm');
+            const category = categories[event.relatedTarget?.dataset.stockCategory];
+            form.reset(); resetSubmit(form);
+            form.elements.id.value = category?.id || 0;
+            document.getElementById('stockMasterCategoryDeleteMessage').textContent = category
+                ? 'Hapus kategori "' + category.name + '" beserta seluruh barang master di dalamnya? Hubungan barang cabang akan dilepas.'
+                : 'Kategori tidak tersedia.';
+        });
         const showFeedback = (message, error = false) => {
             const content = document.querySelector('.content');
             if (!content) return;
