@@ -330,6 +330,12 @@ async function port() {
     assert.equal(masterDestination.pathname, '/global-stock-masters');
     assert.equal(masterDestination.searchParams.get('tab'), 'links');
     assert.equal(masterDestination.searchParams.get('category_id'), '7');
+    const masterAjax = await request('/action?action=save_stock_master', {
+        center_csrf: managementCsrf, command: 'link', store_id: '8', local_id: '17',
+        master_id: '42', expected_master_id: '0', return_tab: 'links', return_category_id: '7'
+    }, true);
+    assert.equal(masterAjax.status, 200);
+    assert.equal(JSON.parse(masterAjax.text).success, true);
     const upload = new FormData();
     upload.set('center_csrf', managementCsrf); upload.set('store_id', '8'); upload.set('name', 'Foto');
     upload.set('picture', new Blob([Buffer.from([137,80,78,71,13,10,26,10])], {type: 'image/png'}), 'foto.png');

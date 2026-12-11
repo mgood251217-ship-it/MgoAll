@@ -201,7 +201,38 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
         const localItems = <?= json_encode(array_column($data['localItems'], null, 'id'), $jsonFlags) ?>;
         const unit = value => value.trim().toUpperCase();
         const label = item => `${item.name}${item.variant ? ' (' + item.variant + ')' : ''} / ${item.unit_type}`;
-        const resetSubmit = form => { delete form.dataset.busy; form.querySelector('[type="submit"]').disabled = false; };
+        const resetSubmit = form => {
+            delete form.dataset.busy;
+            form.querySelectorAll('[type="submit"]').forEach(button => { button.disabled = false; });
+        };
+        const showFeedback = (message, error = false) => {
+            const content = document.querySelector('.content');
+            if (!content) return;
+            content.querySelector('.stock-master-feedback')?.remove();
+            const alert = document.createElement('div');
+            alert.className = 'alert alert-' + (error ? 'danger' : 'success') + ' stock-master-feedback';
+            alert.setAttribute('role', error ? 'alert' : 'status');
+            alert.textContent = message;
+            content.prepend(alert);
+        };
+        const refreshPage = async () => {
+            const scroll = { x: window.scrollX, y: window.scrollY };
+            const response = await centerFetch(window.location.href, { cache: 'no-store' });
+            const html = await response.text();
+            if (!response.ok) throw new Error('Perubahan berhasil disimpan, tetapi data halaman belum dapat dimuat ulang.');
+            const page = new DOMParser().parseFromString(html, 'text/html');
+            const source = page.querySelector('.content');
+            const target = document.querySelector('.content');
+            if (!source || !target) throw new Error('Data halaman belum dapat dimuat ulang.');
+            target.innerHTML = source.innerHTML;
+            target.querySelectorAll('script').forEach(oldScript => {
+                const script = document.createElement('script');
+                [...oldScript.attributes].forEach(attribute => script.setAttribute(attribute.name, attribute.value));
+                script.textContent = oldScript.textContent;
+                oldScript.replaceWith(script);
+            });
+            window.scrollTo(scroll.x, scroll.y);
+        };
         const itemModal = document.getElementById('stockMasterItemModal');
         if (itemModal) {
             const form = document.getElementById('stockMasterItemForm');
@@ -290,9 +321,28 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
             updateStoreTargets();
         });
         for (const id of ['stockMasterCategoryModal', 'stockMasterProvideModal']) document.getElementById(id)?.addEventListener('show.bs.modal', event => { const form = event.currentTarget.querySelector('form'); form.reset(); resetSubmit(form); });
-        document.querySelectorAll('[id^="stockMaster"].modal form').forEach(form => form.addEventListener('submit', event => {
-            if (form.dataset.busy || !form.reportValidity()) { event.preventDefault(); return; }
-            form.dataset.busy = '1'; form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
+        document.querySelectorAll('[id^="stockMaster"].modal form').forEach(form => form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (form.dataset.busy || !form.reportValidity()) return;
+            form.dataset.busy = '1';
+            form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
+            try {
+                const response = await centerFetch(form.action, {
+                    method: 'POST',
+                    body: new URLSearchParams(new FormData(form))
+                });
+                const result = await response.json();
+                if (!response.ok || result.success === false) throw new Error(result.message || 'Aksi gagal dijalankan.');
+                await refreshPage();
+                showFeedback(result.message || 'Perubahan berhasil disimpan.');
+                document.querySelectorAll('.modal-backdrop').forEach(backdrop => backdrop.remove());
+                document.body.classList.remove('modal-open');
+                document.body.style.removeProperty('overflow');
+                document.body.style.removeProperty('padding-right');
+            } catch (error) {
+                resetSubmit(form);
+                showFeedback(error.message || 'Aksi gagal dijalankan.', true);
+            }
         }));
     })();
     </script>
