@@ -170,7 +170,24 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
             <form method="post" action="<?= $escape($action) ?>" class="modal-content modal-content-custom" id="stockMasterActionForm">
                 <?php $hidden(''); ?><input type="hidden" name="id"><input type="hidden" name="master_id"><input type="hidden" name="provide_scope">
                 <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterActionTitle"></h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
-                <div class="modal-body modal-body-custom"><p id="stockMasterActionItem" class="fw-semibold"></p><p id="stockMasterActionMessage" class="mb-0"></p></div>
+                <div class="modal-body modal-body-custom">
+                    <p id="stockMasterActionItem" class="fw-semibold"></p>
+                    <p id="stockMasterActionMessage" class="mb-0"></p>
+                    <fieldset id="stockMasterStoreTargets" class="mt-3" hidden disabled>
+                        <legend class="form-label-custom fs-6">Cabang tujuan</legend>
+                        <label class="d-block"><input type="radio" name="target_scope" value="all" checked> Semua cabang</label>
+                        <label class="d-block mt-2"><input type="radio" name="target_scope" value="selected"> Cabang tertentu</label>
+                        <div id="stockMasterStoreList" class="border rounded p-2 mt-3" style="max-height:220px;overflow-y:auto">
+                            <?php foreach ($data['stores'] as $store): ?>
+                                <label class="d-flex align-items-center gap-2 py-2">
+                                    <input type="checkbox" name="target_store_ids[]" value="<?= (int)$store['store_id'] ?>" class="form-check-input m-0" style="width:20px;height:20px;flex-shrink:0" disabled>
+                                    <span><?= $escape($store['name']) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <small id="stockMasterStoreTargetCount" aria-live="polite">Semua cabang dipilih.</small>
+                    </fieldset>
+                </div>
                 <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn-primary-custom">Lanjutkan</button></div>
             </form>
         </div>
@@ -239,11 +256,25 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
             if (initialId) bootstrap.Modal.getOrCreateInstance(linkModal).show();
         }
         const actionModal = document.getElementById('stockMasterActionModal');
+        const actionForm = document.getElementById('stockMasterActionForm');
+        const storeTargets = document.getElementById('stockMasterStoreTargets');
+        const updateStoreTargets = () => {
+            const selected = actionForm.elements.target_scope.value === 'selected';
+            const checkboxes = [...actionForm.querySelectorAll('[name="target_store_ids[]"]')];
+            checkboxes.forEach(checkbox => { checkbox.disabled = !selected; });
+            const count = checkboxes.filter(checkbox => checkbox.checked).length;
+            checkboxes[0]?.setCustomValidity(selected && !count ? 'Pilih minimal satu cabang.' : '');
+            document.getElementById('stockMasterStoreTargetCount').textContent = selected
+                ? count + ' cabang dipilih.'
+                : 'Semua cabang dipilih.';
+        };
+        actionForm.querySelectorAll('[name="target_scope"]').forEach(input => input.addEventListener('change', updateStoreTargets));
+        actionForm.querySelectorAll('[name="target_store_ids[]"]').forEach(input => input.addEventListener('change', updateStoreTargets));
         actionModal.addEventListener('show.bs.modal', event => {
-            const form = document.getElementById('stockMasterActionForm'); form.reset(); resetSubmit(form);
+            const form = actionForm; form.reset(); resetSubmit(form);
             const button = event.relatedTarget, command = button?.dataset.stockCommand;
             const item = items[button?.dataset.stockId], product = button?.dataset.stockScope === 'product';
-            const titles = { delete: 'Hapus Barang Master', auto_link: 'Hubungkan Nama Sama Semua Cabang', provide_all: product ? 'Tambah Semua Varian ke Cabang' : 'Tambah Barang ke Semua Cabang' };
+            const titles = { delete: 'Hapus Barang Master', auto_link: 'Hubungkan Nama Sama Semua Cabang', provide_all: product ? 'Tambah Semua Varian ke Cabang' : 'Tambah Barang ke Cabang' };
             if (!titles[command] || (command !== 'auto_link' && !item)) { event.preventDefault(); return; }
             form.elements.command.value = command; form.elements.id.value = item?.id || '';
             form.elements.master_id.value = item?.id || ''; form.elements.provide_scope.value = product ? 'product' : 'variant';
@@ -251,6 +282,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
             document.getElementById('stockMasterActionItem').textContent = item ? (product ? item.name : label(item)) : '';
             document.getElementById('stockMasterActionMessage').textContent = command === 'delete' ? 'Hapus barang ini dari master stok opname?' : command === 'auto_link' ? 'Hubungkan barang cabang yang cocok berdasarkan kategori, nama, varian, dan satuan. Barang duplikat dilewati.' : 'Cabang yang sudah terhubung dilewati. Barang lama yang cocok dihubungkan; barang baru dibuat dengan stok awal 0.';
             const submit = form.querySelector('[type="submit"]'); submit.textContent = command === 'delete' ? 'Hapus' : command === 'auto_link' ? 'Hubungkan' : 'Tambahkan'; submit.className = command === 'delete' ? 'btn btn-danger' : 'btn-primary-custom';
+            storeTargets.hidden = command !== 'provide_all'; storeTargets.disabled = command !== 'provide_all';
+            updateStoreTargets();
         });
         for (const id of ['stockMasterCategoryModal', 'stockMasterProvideModal']) document.getElementById(id)?.addEventListener('show.bs.modal', event => { const form = event.currentTarget.querySelector('form'); form.reset(); resetSubmit(form); });
         document.querySelectorAll('[id^="stockMaster"].modal form').forEach(form => form.addEventListener('submit', event => {
