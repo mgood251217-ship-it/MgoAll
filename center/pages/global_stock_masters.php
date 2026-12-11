@@ -78,7 +78,10 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
                 <?php if ($index === 0): ?><th scope="rowgroup" rowspan="<?= count($product['rows']) ?>" class="stock-master-product"><?= $escape($product['name']) ?>
                     <?php if (count($product['rows']) > 1): ?><div class="mt-2"><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="provide_all" data-stock-id="<?= (int)$row['id'] ?>" data-stock-scope="product">Tambah Semua Varian ke Cabang</button></div><?php endif; ?>
                 </th><?php endif; ?>
-                <td><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td><td><?= $escape($row['unit_type']) ?></td><td><?= format_rupiah($row['price']) ?></td><td><?= (int)$row['linked_count'] ?></td>
+                <td><?= $escape($row['variant'] !== '' ? $row['variant'] : '-') ?></td><td><?= $escape($row['unit_type']) ?></td><td><?= format_rupiah($row['price']) ?></td>
+                <td><?php $linkedCount = (int)$row['linked_count']; ?>
+                    <button type="button" class="btn btn-sm <?= $linkedCount ? 'btn-primary' : 'btn-secondary' ?>" data-bs-toggle="modal" data-bs-target="#stockMasterStoresModal" data-stock-master="<?= (int)$row['id'] ?>" <?= !$linkedCount ? 'disabled' : '' ?>><?= $linkedCount ?> cabang</button>
+                </td>
                 <td><div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#stockMasterItemModal" data-stock-item="<?= (int)$row['id'] ?>">Edit</button>
                     <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="delete" data-stock-id="<?= (int)$row['id'] ?>" <?= $row['linked_count'] ? 'disabled title="Masih terhubung dengan barang cabang"' : '' ?>>Hapus</button>
@@ -201,12 +204,39 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
             </form>
         </div>
     </div>
+    <div class="modal fade" id="stockMasterStoresModal" tabindex="-1" aria-labelledby="stockMasterStoresTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content modal-content-custom">
+                <div class="modal-header modal-header-custom"><h5 class="modal-title-custom" id="stockMasterStoresTitle">Cabang Terhubung</h5><button type="button" class="btn-close stock-master-close" data-bs-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
+                <div class="modal-body modal-body-custom">
+                    <p id="stockMasterStoresItem" class="fw-semibold"></p>
+                    <ul id="stockMasterStoresList" class="mb-0"></ul>
+                    <p id="stockMasterStoresEmpty" class="mb-0 text-muted" hidden>Belum ada cabang yang terhubung.</p>
+                </div>
+                <div class="modal-footer modal-footer-custom"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div>
+            </div>
+        </div>
+    </div>
     <script>
     (() => {
         const items = <?= json_encode($byId, $jsonFlags) ?>;
         const localItems = <?= json_encode(array_column($data['localItems'], null, 'id'), $jsonFlags) ?>;
         const unit = value => value.trim().toUpperCase();
         const label = item => `${item.name}${item.variant ? ' (' + item.variant + ')' : ''} / ${item.unit_type}`;
+        const storesModal = document.getElementById('stockMasterStoresModal');
+        storesModal?.addEventListener('show.bs.modal', event => {
+            const item = items[event.relatedTarget?.dataset.stockMaster];
+            const list = document.getElementById('stockMasterStoresList');
+            const empty = document.getElementById('stockMasterStoresEmpty');
+            const stores = item?.linked_stores || [];
+            document.getElementById('stockMasterStoresItem').textContent = item ? label(item) : '';
+            list.replaceChildren(...stores.map(store => {
+                const row = document.createElement('li');
+                row.textContent = store.name;
+                return row;
+            }));
+            empty.hidden = stores.length > 0;
+        });
         const resetSubmit = form => {
             delete form.dataset.busy;
             form.querySelectorAll('[type="submit"]').forEach(button => { button.disabled = false; });
