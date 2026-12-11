@@ -106,11 +106,7 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
                 </select>
             </div>
             <div class="form-group"><label for="stockMonth">Bulan</label><input type="month" id="stockMonth" name="month" value="<?= $escape($data['month']) ?>" min="1000-01" max="9999-12" class="form-control" required></div>
-            <?php if ($isStock): ?><div class="form-group"><label for="stockCategory">Kategori</label>
-                <select name="category_id" id="stockCategory" class="form-control"><option value="0">Semua kategori</option>
-                    <?php foreach ($data['categories'] as $category): ?><option value="<?= (int)$category['id'] ?>" <?= (int)$category['id'] === $data['category'] ? 'selected' : '' ?>><?= $escape($category['name']) ?><?= $categoryCounts[$category['name']] > 1 ? ' (#' . (int)$category['id'] . ')' : '' ?></option><?php endforeach; ?>
-                </select>
-            </div><?php else: ?><input type="hidden" name="category_id" value="<?= $data['category'] ?>"><?php endif; ?>
+            <input type="hidden" name="category_id" value="<?= (int)$data['category'] ?>">
             <div class="form-group"><label for="stockSearch">Cari</label><input type="search" id="stockSearch" name="search" class="form-control" maxlength="200" value="<?= $escape($data['search']) ?>" placeholder="<?= $isStock ? 'Nama, varian atau satuan' : 'Barang atau nama cabang' ?>"></div>
             <button type="submit" class="btn-primary-custom" <?= !$data['stores'] ? 'disabled' : '' ?>>Tampilkan</button>
         </form>
@@ -118,6 +114,14 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
     <nav class="stock-tabs" aria-label="Laporan stok global">
         <?php foreach (['stok' => 'Stok Harian', 'pengiriman' => 'Riwayat Pengiriman'] as $tab => $label): ?><a class="<?= $data['tab'] === $tab ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['tab' => $tab]) ?>" <?= $data['tab'] === $tab ? 'aria-current="page"' : '' ?>><?= $label ?></a><?php endforeach; ?>
     </nav>
+    <?php if ($isStock && $data['categories']): ?>
+    <nav class="stock-tabs stock-category-tabs" aria-label="Kategori stok global">
+        <a class="<?= !$data['category'] ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['category_id' => 0]) ?>" <?= !$data['category'] ? 'aria-current="page"' : '' ?>>Semua kategori</a>
+        <?php foreach ($data['categories'] as $category): ?>
+            <a class="<?= (int)$category['id'] === $data['category'] ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['category_id' => (int)$category['id']]) ?>" <?= (int)$category['id'] === $data['category'] ? 'aria-current="page"' : '' ?>><?= $escape($category['name']) ?><?= $categoryCounts[$category['name']] > 1 ? ' (#' . (int)$category['id'] . ')' : '' ?></a>
+        <?php endforeach; ?>
+    </nav>
+    <?php endif; ?>
     <div class="stock-report-heading"><strong><?= $escape($data['storeName'] ?: 'Belum ada toko yang dapat diakses') ?></strong><span><?= $data['total'] ?> <?= $isStock ? 'barang' : 'pengiriman / penerimaan' ?> · <?= $escape($data['month']) ?></span></div>
     <?php if (!$data['rows']): ?>
         <div class="table-container stock-empty">Tidak ada <?= $isStock ? 'barang stok' : 'riwayat pengiriman' ?> yang sesuai dengan filter.</div>

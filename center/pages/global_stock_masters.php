@@ -43,7 +43,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
     </nav>
     <div class="filter-card"><form method="get" action="<?= $escape($path) ?>" class="filter-form">
         <input type="hidden" name="tab" value="<?= $escape($data['tab']) ?>">
-        <div class="form-group"><label for="masterCategoryFilter">Kategori Master</label><select id="masterCategoryFilter" name="category_id" class="form-control"><option value="0">Semua kategori</option><?php foreach ($data['categories'] as $row): ?><option value="<?= (int)$row['id'] ?>" <?= (int)$row['id'] === $data['category'] ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div>
+        <input type="hidden" name="category_id" value="<?= (int)$data['category'] ?>">
         <?php if ($data['tab'] === 'links'): ?><div class="form-group"><label for="masterStoreFilter">Toko</label><select id="masterStoreFilter" name="store_id" class="form-control"><?php foreach ($data['stores'] as $row): ?><option value="<?= (int)$row['store_id'] ?>" <?= (int)$row['store_id'] === $data['store'] ? 'selected' : '' ?>><?= $escape($row['name']) ?></option><?php endforeach; ?></select></div><?php endif; ?>
         <div class="form-group"><label for="masterSearch">Cari Barang</label><input id="masterSearch" name="search" class="form-control" value="<?= $escape($data['search']) ?>"></div>
         <button type="submit" class="btn-primary-custom">Tampilkan</button>
@@ -52,12 +52,18 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
         <?php if ($data['tab'] === 'master'): ?>
             <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterItemModal" data-stock-item="0">Tambah Barang</button>
             <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterCategoryModal">Tambah Kategori</button>
-        <?php else: ?>
-            <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal">Atur Hubungan</button>
-            <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterProvideModal">Tambah Barang ke Toko Ini</button>
-        <?php endif; ?>
-        <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="auto_link">Hubungkan Nama Sama Semua Cabang</button>
-    </div>
+            <?php else: ?>
+                <button type="button" class="btn-primary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterLinkModal">Atur Hubungan</button>
+                <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterProvideModal">Tambah Barang ke Toko Ini</button>
+                <?php endif; ?>
+                <button type="button" class="btn-secondary-custom" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="auto_link">Hubungkan Nama Sama Semua Cabang</button>
+            </div>
+            <nav class="stock-tabs stock-category-tabs" aria-label="Kategori master stok opname">
+                <a class="<?= !$data['category'] ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['category_id' => 0]) ?>" <?= !$data['category'] ? 'aria-current="page"' : '' ?>>Semua kategori</a>
+                <?php foreach ($data['categories'] as $category): ?>
+                    <a class="<?= (int)$category['id'] === $data['category'] ? 'btn-primary-custom' : 'btn-secondary-custom' ?>" href="<?= $url(['category_id' => (int)$category['id']]) ?>" <?= (int)$category['id'] === $data['category'] ? 'aria-current="page"' : '' ?>><?= $escape($category['name']) ?></a>
+                <?php endforeach; ?>
+            </nav>
     <?php if ($data['tab'] === 'master'): ?>
         <?php foreach ($data['groups'] as $categoryId => $group): ?>
         <section class="table-container stock-category-report" aria-labelledby="master-category-<?= (int)$categoryId ?>">

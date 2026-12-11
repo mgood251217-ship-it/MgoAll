@@ -2,6 +2,8 @@
 .center-global-stocks .stock-description { margin: 8px 0 0; color: var(--color-text-muted); font-size: .875rem; }
 .stock-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .stock-tabs { margin-bottom: 18px; }
+.stock-category-tabs { gap: 8px; }
+.stock-category-tabs a { white-space: normal; text-align: center; }
 .stock-report-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .stock-report-heading span, .stock-legend { color: var(--color-text-muted); font-size: .8125rem; }
 .stock-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 10px; }
