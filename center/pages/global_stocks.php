@@ -252,6 +252,38 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
 <script>
 (() => {
     const actionUrl = <?= json_encode($catalogAction, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const resetSubmit = form => {
+        delete form.dataset.busy;
+        form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = false; });
+    };
+    const showFeedback = (message, error = false) => {
+        const content = document.querySelector('.content');
+        if (!content) return;
+        content.querySelector('.stock-feedback')?.remove();
+        const alert = document.createElement('div');
+        alert.className = 'alert alert-' + (error ? 'danger' : 'success') + ' stock-feedback';
+        alert.setAttribute('role', error ? 'alert' : 'status');
+        alert.textContent = message;
+        content.prepend(alert);
+    };
+    const refreshPage = async () => {
+        const scroll = { x: window.scrollX, y: window.scrollY };
+        const response = await centerFetch(window.location.href, { cache: 'no-store' });
+        const html = await response.text();
+        if (!response.ok) throw new Error('Perubahan berhasil disimpan, tetapi data halaman belum dapat dimuat ulang.');
+        const page = new DOMParser().parseFromString(html, 'text/html');
+        const source = page.querySelector('.content');
+        const target = document.querySelector('.content');
+        if (!source || !target) throw new Error('Data halaman belum dapat dimuat ulang.');
+        target.innerHTML = source.innerHTML;
+        target.querySelectorAll('script').forEach(oldScript => {
+            const script = document.createElement('script');
+            [...oldScript.attributes].forEach(attribute => script.setAttribute(attribute.name, attribute.value));
+            script.textContent = oldScript.textContent;
+            oldScript.replaceWith(script);
+        });
+        window.scrollTo(scroll.x, scroll.y);
+    };
     const masterModal = document.getElementById('stockMasterLinkModal');
     if (masterModal) {
         const data = JSON.parse(document.getElementById('stockMasterLinkData').textContent);
@@ -397,7 +429,29 @@ $renderStockTable = function ($rows, $from, $until, $firstNumber, $weekly = fals
         });
     }
     for (const form of document.querySelectorAll('#stockItemForm, #stockDeleteForm, #stockImportForm, #stockMigrationForm, #stockMasterLinkForm, .stock-category-form')) {
-        form.addEventListener('submit', () => { for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = true; });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (form.dataset.busy || !form.reportValidity()) return;
+            form.dataset.busy = '1';
+            form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
+            try {
+                const response = await centerFetch(form.action, {
+                    method: 'POST',
+                    body: form.id === 'stockImportForm' ? new FormData(form) : new URLSearchParams(new FormData(form))
+                });
+                const result = await response.json();
+                if (!response.ok || result.success === false) throw new Error(result.message || 'Aksi gagal dijalankan.');
+                await refreshPage();
+                showFeedback(result.message || 'Perubahan berhasil disimpan.');
+                document.querySelectorAll('.modal-backdrop').forEach(backdrop => backdrop.remove());
+                document.body.classList.remove('modal-open');
+                document.body.style.removeProperty('overflow');
+                document.body.style.removeProperty('padding-right');
+            } catch (error) {
+                resetSubmit(form);
+                showFeedback(error.message || 'Aksi gagal dijalankan.', true);
+            }
+        });
     }
 })();
 </script>
