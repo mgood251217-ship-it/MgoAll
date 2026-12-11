@@ -61,7 +61,10 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
     <?php if ($data['tab'] === 'master'): ?>
         <?php foreach ($data['groups'] as $categoryId => $group): ?>
         <section class="table-container stock-category-report" aria-labelledby="master-category-<?= (int)$categoryId ?>">
-            <h3 id="master-category-<?= (int)$categoryId ?>"><?= $escape($group['name']) ?></h3>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h3 id="master-category-<?= (int)$categoryId ?>"><?= $escape($group['name']) ?></h3>
+                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#stockMasterActionModal" data-stock-command="provide_all" data-stock-id="<?= (int)$group['products'][0]['rows'][0]['id'] ?>" data-stock-scope="category">Tambahkan Semua Barang Kategori ke Cabang</button>
+            </div>
             <div class="table-scroll"><table class="table-modern stock-master-table">
             <thead><tr><th>Nama</th><th>Varian</th><th>Satuan</th><th>Harga Acuan</th><th>Cabang Terhubung</th><th>Aksi</th></tr></thead>
             <?php foreach ($group['products'] as $product): ?><tbody class="stock-master-product-group">
@@ -273,13 +276,14 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS;
         actionModal.addEventListener('show.bs.modal', event => {
             const form = actionForm; form.reset(); resetSubmit(form);
             const button = event.relatedTarget, command = button?.dataset.stockCommand;
-            const item = items[button?.dataset.stockId], product = button?.dataset.stockScope === 'product';
-            const titles = { delete: 'Hapus Barang Master', auto_link: 'Hubungkan Nama Sama Semua Cabang', provide_all: product ? 'Tambah Semua Varian ke Cabang' : 'Tambah Barang ke Cabang' };
+            const item = items[button?.dataset.stockId], scope = button?.dataset.stockScope;
+            const product = scope === 'product', category = scope === 'category';
+            const titles = { delete: 'Hapus Barang Master', auto_link: 'Hubungkan Nama Sama Semua Cabang', provide_all: category ? 'Tambah Semua Barang Kategori ke Cabang' : product ? 'Tambah Semua Varian ke Cabang' : 'Tambah Barang ke Cabang' };
             if (!titles[command] || (command !== 'auto_link' && !item)) { event.preventDefault(); return; }
             form.elements.command.value = command; form.elements.id.value = item?.id || '';
-            form.elements.master_id.value = item?.id || ''; form.elements.provide_scope.value = product ? 'product' : 'variant';
+            form.elements.master_id.value = item?.id || ''; form.elements.provide_scope.value = category ? 'category' : product ? 'product' : 'variant';
             document.getElementById('stockMasterActionTitle').textContent = titles[command];
-            document.getElementById('stockMasterActionItem').textContent = item ? (product ? item.name : label(item)) : '';
+            document.getElementById('stockMasterActionItem').textContent = item ? (category ? item.category_name : product ? item.name : label(item)) : '';
             document.getElementById('stockMasterActionMessage').textContent = command === 'delete' ? 'Hapus barang ini dari master stok opname?' : command === 'auto_link' ? 'Hubungkan barang cabang yang cocok berdasarkan kategori, nama, varian, dan satuan. Barang duplikat dilewati.' : 'Cabang yang sudah terhubung dilewati. Barang lama yang cocok dihubungkan; barang baru dibuat dengan stok awal 0.';
             const submit = form.querySelector('[type="submit"]'); submit.textContent = command === 'delete' ? 'Hapus' : command === 'auto_link' ? 'Hubungkan' : 'Tambahkan'; submit.className = command === 'delete' ? 'btn btn-danger' : 'btn-primary-custom';
             storeTargets.hidden = command !== 'provide_all'; storeTargets.disabled = command !== 'provide_all';
